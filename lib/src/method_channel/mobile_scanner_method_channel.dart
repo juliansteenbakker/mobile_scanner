@@ -470,19 +470,22 @@ class MethodChannelMobileScanner extends MobileScannerPlatform {
     _textureId = null;
     _pausing = false;
     _surfaceProducerDelegate = null;
-    _eventsStream = null;
-    // The device orientation stream is deliberately kept alive, here and in
-    // dispose(). Unlike the events stream, it can have listeners outside this
-    // class (e.g. RotatedPreview), whose lifecycle is tied to the widget tree.
-    // If the stream were recreated while an old listener is still subscribed,
-    // cancelling that old subscription later would tear down the platform
-    // channel of the new stream instance: EventChannel.receiveBroadcastStream
-    // unconditionally clears the channel message handler and sends a 'cancel'
-    // message in onCancel, even when a newer stream instance on the same
-    // channel has taken over. Keeping a single stream instance makes the
-    // listen/cancel reference counting correct regardless of subscription
-    // timing, and costs nothing while unlistened: the message handler is only
-    // registered between the first listen and the last cancel.
+    // Both broadcast streams (_eventsStream and _deviceOrientationStream) are
+    // deliberately kept alive across stop() and dispose(). Multiple
+    // MobileScannerController instances (or widget-tree listeners such as
+    // RotatedPreview) share this singleton platform instance, so an old
+    // listener can still be subscribed when stop() runs and a newer listener
+    // subscribes. If a stream were recreated while an old listener is still
+    // subscribed, cancelling that old subscription later would tear down the
+    // platform channel of the new stream instance:
+    // EventChannel.receiveBroadcastStream unconditionally clears the channel
+    // message handler and sends a 'cancel' message in onCancel, even when a
+    // newer stream instance on the same channel has taken over (which also
+    // causes "No active stream to cancel" on iOS when the newer stream later
+    // cancels). Keeping a single stream instance makes the listen/cancel
+    // reference counting correct regardless of subscription timing, and costs
+    // nothing while unlistened: the message handler is only registered between
+    // the first listen and the last cancel.
 
     await methodChannel.invokeMethod<void>(kStopCameraMethodName, {
       'force': force,
