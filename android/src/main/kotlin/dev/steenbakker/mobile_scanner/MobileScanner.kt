@@ -481,9 +481,14 @@ class MobileScanner(
 
                 return@addListener
             }
-            // CameraX can throw while listing the cameras (e.g. a NullPointerException
-            // from CameraInternal.getCameraInfo()). Don't let that crash the host app;
-            // report the number of cameras as unknown (null) instead.
+            // Listing the cameras can throw. Example (#1872): a production crash,
+            // seen sporadically during start, where this call threw
+            // "NullPointerException: Attempt to invoke interface method
+            // 'CameraInfo CameraInternal.getCameraInfo()' on a null object
+            // reference", which escaped this listener and terminated the host app.
+            // The count is only passed on in the start parameters and is not
+            // needed to bind the camera, so report it as unknown (null) and
+            // continue binding the camera as usual.
             val numberOfCameras = try {
                 cameraProvider?.availableCameraInfos?.size
             } catch (_: Exception) {
