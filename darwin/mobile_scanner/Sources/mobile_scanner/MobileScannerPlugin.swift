@@ -42,7 +42,7 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
     /// This queue is user initiated because it is tied to an ``AVCaptureSession``.
     private let sampleBufferQueue = DispatchQueue(label: "com.juliansteenbakker.mobile_scanner.captureOutputQueue", qos: .userInitiated)
 
-    /// The dispatch queue that calls ``AVCaptureSession/startRunning()``.
+    /// The dispatch queue that calls ``AVCaptureSession/startRunning()`` and ``AVCaptureSession/stopRunning()``.
     ///
     /// This queue is user initiated because the user is waiting for the preview.
     /// iOS can starve background QoS work for many seconds when the system is busy (#1828),
@@ -974,16 +974,28 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
         removeInterfaceOrientationObserver()
 #endif
 
-        if let captureSession = captureSession {
-            captureSession.stopRunning()
-            for input in captureSession.inputs {
-                captureSession.removeInput(input)
-            }
-            for output in captureSession.outputs {
-                captureSession.removeOutput(output)
-            }
-
+        if let session = captureSession {
+            // Clear the session right away, so the plugin reads as stopped
+            // and a following `start()` creates a new session.
             self.captureSession = nil
+
+            // `stopRunning()` blocks until the session stops, which can take seconds,
+            // so it must not run on the main thread (#1870).
+            // `sessionQueue` is serial, so a following `start()` runs its `startRunning()`
+            // only after this teardown is done.
+            // The block holds the last reference, so the session is also released here.
+            sessionQueue.async {
+                session.stopRunning()
+
+                session.beginConfiguration()
+                for input in session.inputs {
+                    session.removeInput(input)
+                }
+                for output in session.outputs {
+                    session.removeOutput(output)
+                }
+                session.commitConfiguration()
+            }
         }
 
         if let device = device {
