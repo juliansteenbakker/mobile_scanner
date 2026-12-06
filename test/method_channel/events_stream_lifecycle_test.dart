@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/src/method_channel/mobile_scanner_method_channel.dart';
@@ -9,11 +7,11 @@ void main() {
 
   group('eventsStream lifecycle across stop()', () {
     late MethodChannelMobileScanner platform;
-    late int listenCount;
-    late int cancelCount;
-    late bool isStreamActive;
-    late bool cancelledInactiveStream;
-    _TestEventSink? activeSink;
+    var listenCount = 0;
+    var cancelCount = 0;
+    var isStreamActive = false;
+    var cancelledInactiveStream = false;
+    MockStreamHandlerEventSink? activeSink;
 
     setUp(() {
       platform = MethodChannelMobileScanner();
@@ -24,47 +22,39 @@ void main() {
       activeSink = null;
 
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(platform.methodChannel, (call) async {
-            return null;
-          });
-
-      // Simulate iOS FlutterEventChannel behavior: cancelling when no stream
-      // is active fails with "No active stream to cancel".
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            MethodChannel(platform.eventChannel.name),
-            (call) async {
-              if (call.method == 'listen') {
-                listenCount++;
-                isStreamActive = true;
-                activeSink = _TestEventSink(platform.eventChannel.name);
-                return null;
-              }
-              if (call.method == 'cancel') {
-                cancelCount++;
-                if (!isStreamActive) {
-                  cancelledInactiveStream = true;
-                  throw PlatformException(
-                    code: 'error',
-                    message: 'No active stream to cancel',
-                  );
-                }
-                isStreamActive = false;
-                activeSink = null;
-                return null;
-              }
-              return null;
+        ..setMockMethodCallHandler(platform.methodChannel, (call) async {
+          return null;
+        })
+        // Simulate iOS FlutterEventChannel behavior: cancelling when no stream
+        // is active fails with "No active stream to cancel".
+        ..setMockStreamHandler(
+          platform.eventChannel,
+          MockStreamHandler.inline(
+            onListen: (_, events) {
+              listenCount++;
+              isStreamActive = true;
+              activeSink = events;
             },
-          );
+            onCancel: (_) {
+              cancelCount++;
+              if (!isStreamActive) {
+                cancelledInactiveStream = true;
+                throw PlatformException(
+                  code: 'error',
+                  message: 'No active stream to cancel',
+                );
+              }
+              isStreamActive = false;
+              activeSink = null;
+            },
+          ),
+        );
     });
 
     tearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         ..setMockMethodCallHandler(platform.methodChannel, null)
-        ..setMockMethodCallHandler(
-          MethodChannel(platform.eventChannel.name),
-          null,
-        );
+        ..setMockStreamHandler(platform.eventChannel, null);
     });
 
     test(
@@ -142,23 +132,4 @@ void main() {
       },
     );
   });
-}
-
-/// Helper to push mock events onto an [EventChannel] from tests.
-class _TestEventSink {
-  _TestEventSink(this._channelName);
-
-  final String _channelName;
-
-  void success(Object? event) {
-    const codec = StandardMethodCodec();
-    unawaited(
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .handlePlatformMessage(
-            _channelName,
-            codec.encodeSuccessEnvelope(event),
-            (_) {},
-          ),
-    );
-  }
 }
