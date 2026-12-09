@@ -481,7 +481,19 @@ class MobileScanner(
 
                 return@addListener
             }
-            val numberOfCameras = cameraProvider?.availableCameraInfos?.size
+            // Listing the cameras can throw. Example (#1872): a production crash,
+            // seen sporadically during start, where this call threw
+            // "NullPointerException: Attempt to invoke interface method
+            // 'CameraInfo CameraInternal.getCameraInfo()' on a null object
+            // reference", which escaped this listener and terminated the host app.
+            // The count is only passed on in the start parameters and is not
+            // needed to bind the camera, so report it as unknown (null) and
+            // continue binding the camera as usual.
+            val numberOfCameras = try {
+                cameraProvider?.availableCameraInfos?.size
+            } catch (_: Exception) {
+                null
+            }
 
             if (cameraProvider == null) {
                 mobileScannerErrorCallback(CameraError())
@@ -606,7 +618,7 @@ class MobileScanner(
                     surfaceProducer!!.handlesCropAndRotation(),
                     currentTorchState,
                     surfaceProducer!!.id(),
-                    numberOfCameras ?: 0,
+                    numberOfCameras,
                     cameraDirection,
                 )
             )
