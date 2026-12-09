@@ -36,6 +36,7 @@ void main() {
         'invertImage': false,
         'autoZoom': false,
         'initialZoom': null,
+        'tilesPerSide': 0,
       });
     });
 
@@ -247,6 +248,25 @@ void main() {
       );
 
       expect(options.toMap()['autoTorch'], isTrue);
+    });
+
+    test('toMap includes tilesPerSide', () {
+      const options = StartOptions(
+        cameraDirection: CameraFacing.back,
+        cameraLensType: CameraLensType.any,
+        cameraResolution: null,
+        detectionSpeed: DetectionSpeed.normal,
+        detectionTimeoutMs: 250,
+        formats: [],
+        returnImage: false,
+        torchEnabled: false,
+        invertImage: false,
+        autoZoom: false,
+        initialZoom: null,
+        tilesPerSide: 4,
+      );
+
+      expect(options.toMap()['tilesPerSide'], 4);
     });
   });
 }
