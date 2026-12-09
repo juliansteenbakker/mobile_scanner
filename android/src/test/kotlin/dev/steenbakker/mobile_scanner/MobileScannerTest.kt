@@ -6,17 +6,20 @@ import android.graphics.Point
 import android.media.Image
 import android.util.Size
 import android.view.Surface
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalLensFacing
 import androidx.camera.core.ImageInfo
 import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceRequest
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.lifecycle.LifecycleOwner
+import com.google.common.util.concurrent.ListenableFuture
 import com.google.android.gms.tasks.OnCanceledListener
 import com.google.android.gms.tasks.OnFailureListener
 import com.google.android.gms.tasks.OnSuccessListener
 import com.google.android.gms.tasks.Task
-import com.google.common.util.concurrent.ListenableFuture
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -25,6 +28,8 @@ import dev.steenbakker.mobile_scanner.objects.DetectionSpeed
 import io.flutter.view.TextureRegistry
 import java.util.concurrent.Executor
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,8 +37,6 @@ import org.mockito.ArgumentCaptor
 import org.mockito.Mockito
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.Implementation
-import org.robolectric.annotation.Implements
 
 /*
  * This demonstrates a simple unit test of the Kotlin portion of this plugin's implementation.
@@ -52,20 +55,55 @@ internal class MobileScannerTest {
 
     private fun createMobileScanner(
         barcodeScanner: BarcodeScanner = Mockito.mock(BarcodeScanner::class.java),
-        activity: Activity = Mockito.mock(Activity::class.java),
+        // Stopping the scanner casts the activity to a LifecycleOwner,
+        // and starting it asks the activity for its main executor.
+        activity: Activity = Mockito.mock(
+            Activity::class.java,
+            Mockito.withSettings().extraInterfaces(LifecycleOwner::class.java),
+        ).also { Mockito.`when`(it.mainExecutor).thenReturn(Executor { task -> task.run() }) },
+        textureRegistry: TextureRegistry = Mockito.mock(TextureRegistry::class.java),
+        deviceOrientationListener: DeviceOrientationListener =
+            Mockito.mock(DeviceOrientationListener::class.java),
+        cameraProviderFactory: (Context) -> ListenableFuture<ProcessCameraProvider> = {
+            throw AssertionError("The camera provider was not expected to be requested")
+        },
         inputImageFactory: (Image, Int) -> InputImage = { _, _ ->
             Mockito.mock(InputImage::class.java)
         },
     ): MobileScanner {
         return MobileScanner(
             activity,
-            Mockito.mock(TextureRegistry::class.java),
+            textureRegistry,
             { _: List<Map<String, Any?>>, _: ByteArray?, _: Int?, _: Int? -> },
             { _: String -> },
-            Mockito.mock(DeviceOrientationListener::class.java),
+            deviceOrientationListener,
             { _: BarcodeScannerOptions? -> barcodeScanner },
             inputImageFactory,
+            cameraProviderFactory,
         ).also { it.scanner = barcodeScanner }
+    }
+
+    @OptIn(ExperimentalLensFacing::class)
+    private fun MobileScanner.startWithDefaults(
+        onStarted: () -> Unit,
+        onError: (Exception) -> Unit,
+    ) {
+        start(
+            barcodeScannerOptions = null,
+            returnImage = false,
+            cameraPosition = CameraSelector.DEFAULT_BACK_CAMERA,
+            torch = false,
+            autoTorchEnabled = false,
+            detectionSpeed = DetectionSpeed.NORMAL,
+            torchStateCallback = {},
+            zoomScaleStateCallback = {},
+            mobileScannerStartedCallback = { onStarted() },
+            mobileScannerErrorCallback = onError,
+            detectionTimeout = 250,
+            cameraResolutionWanted = null,
+            invertImage = false,
+            initialZoom = null,
+        )
     }
 
     private fun createBarcode(vararg cornerPoints: Point): Barcode {
@@ -337,22 +375,23 @@ internal class MobileScannerTest {
     }
 
     @Test
-    @Config(shadows = [ShadowProcessCameraProviderCompanion::class])
     @androidx.annotation.OptIn(ExperimentalLensFacing::class)
     fun start_continuesWhenAvailableCameraInfosThrows() {
         val activity = Mockito.mock(Activity::class.java)
-        val mobileScanner = createMobileScanner(activity = activity)
         val cameraProvider = Mockito.mock(ProcessCameraProvider::class.java)
         @Suppress("UNCHECKED_CAST")
         val cameraProviderFuture = Mockito.mock(ListenableFuture::class.java)
             as ListenableFuture<ProcessCameraProvider>
+        val mobileScanner = createMobileScanner(
+            activity = activity,
+            cameraProviderFactory = { cameraProviderFuture },
+        )
 
         // CameraX can throw while listing the cameras (issue #1872).
         Mockito.`when`(cameraProvider.availableCameraInfos)
             .thenThrow(NullPointerException("CameraInternal.getCameraInfo() on a null object"))
         Mockito.`when`(cameraProviderFuture.get()).thenReturn(cameraProvider)
         Mockito.`when`(activity.mainExecutor).thenReturn(Mockito.mock(Executor::class.java))
-        ShadowProcessCameraProviderCompanion.cameraProviderFuture = cameraProviderFuture
         mobileScanner.surfaceProducer = Mockito.mock(TextureRegistry.SurfaceProducer::class.java)
 
         mobileScanner.start(
@@ -368,14 +407,50 @@ internal class MobileScannerTest {
         Mockito.verify(cameraProvider).unbindAll()
     }
 
-    // Lets a test hand `start()` its own `ProcessCameraProvider` future.
-    @Implements(ProcessCameraProvider.Companion::class)
-    class ShadowProcessCameraProviderCompanion {
-        companion object {
-            lateinit var cameraProviderFuture: ListenableFuture<ProcessCameraProvider>
-        }
+    @Test
+    fun stop_cancelsAStartThatIsStillWaitingForTheCameraProvider() {
+        val textureRegistry = Mockito.mock(TextureRegistry::class.java)
+        @Suppress("UNCHECKED_CAST")
+        val cameraProviderFuture =
+            Mockito.mock(ListenableFuture::class.java) as ListenableFuture<ProcessCameraProvider>
+        val mobileScanner = createMobileScanner(
+            textureRegistry = textureRegistry,
+            cameraProviderFactory = { cameraProviderFuture },
+        )
+        var started = false
+        val errors = mutableListOf<Exception>()
 
-        @Implementation
-        fun getInstance(@Suppress("UNUSED_PARAMETER") context: Context) = cameraProviderFuture
+        mobileScanner.startWithDefaults(onStarted = { started = true }, onError = { errors.add(it) })
+
+        val listener = ArgumentCaptor.forClass(Runnable::class.java)
+        Mockito.verify(cameraProviderFuture).addListener(listener.capture(), Mockito.any())
+
+        // The widget stops the scanner before CameraX has loaded the camera provider.
+        mobileScanner.stop(force = true)
+        listener.value.run()
+
+        // The camera is not bound and no surface is created, but the start call still gets an answer.
+        Mockito.verify(cameraProviderFuture, Mockito.never()).get()
+        Mockito.verifyNoInteractions(textureRegistry)
+        assertFalse(started)
+        assertTrue(errors.single() is AlreadyStopped)
+    }
+
+    @Test
+    fun stop_clearsTheCameraSoTheScannerReportsItIsStopped() {
+        val deviceOrientationListener = Mockito.mock(DeviceOrientationListener::class.java)
+        val mobileScanner = createMobileScanner(deviceOrientationListener = deviceOrientationListener)
+        mobileScanner.camera = Mockito.mock(Camera::class.java)
+        mobileScanner.preview = Mockito.mock(Preview::class.java)
+
+        mobileScanner.stop()
+
+        assertNull(mobileScanner.camera)
+        assertNull(mobileScanner.preview)
+        assertThrows(AlreadyStopped::class.java) { mobileScanner.stop() }
+
+        // dispose() after stop() doesn't release the camera a second time.
+        mobileScanner.dispose()
+        Mockito.verify(deviceOrientationListener, Mockito.times(1)).stop()
     }
 }

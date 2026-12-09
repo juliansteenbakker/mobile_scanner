@@ -66,6 +66,7 @@ class MobileScanner(
     private val deviceOrientationListener: DeviceOrientationListener,
     private val barcodeScannerFactory: (options: BarcodeScannerOptions?) -> BarcodeScanner = ::defaultBarcodeScannerFactory,
     private val inputImageFactory: (image: Image, rotationDegrees: Int) -> InputImage = InputImage::fromMediaImage,
+    private val cameraProviderFactory: (context: Context) -> ListenableFuture<ProcessCameraProvider> = { ProcessCameraProvider.getInstance(it) },
 ) {
 
     init {
@@ -74,9 +75,11 @@ class MobileScanner(
 
     /// Internal variables
     private var cameraProvider: ProcessCameraProvider? = null
-    private var camera: Camera? = null
+    @VisibleForTesting
+    internal var camera: Camera? = null
     private var cameraSelector: CameraSelector? = null
-    private var preview: Preview? = null
+    @VisibleForTesting
+    internal var preview: Preview? = null
     @VisibleForTesting
     internal var surfaceProducer: TextureRegistry.SurfaceProducer? = null
     @VisibleForTesting
@@ -95,6 +98,10 @@ class MobileScanner(
     private var detectionTimeout: Long = 250
     private var returnImage = false
     private var isPaused = false
+
+    // Bumped by every start and release, so a start whose camera provider arrives after a stop,
+    // a dispose or a newer start can tell that it was cancelled.
+    private var startGeneration = 0
 
     companion object {
         // Configure the `ProcessCameraProvider` to only log errors.
@@ -464,10 +471,19 @@ class MobileScanner(
         lastScanned = null
         scanner = barcodeScannerFactory(barcodeScannerOptions)
 
-        val cameraProviderFuture = ProcessCameraProvider.getInstance(activity)
+        val generation = ++startGeneration
+        val cameraProviderFuture = cameraProviderFactory(activity)
         val mainExecutor = ContextCompat.getMainExecutor(activity)
 
         cameraProviderFuture.addListener({
+            // A stop or dispose ran while the camera provider was loading.
+            // Don't bind the camera, but still answer the start call.
+            if (generation != startGeneration) {
+                mobileScannerErrorCallback(AlreadyStopped())
+
+                return@addListener
+            }
+
             try {
                 cameraProvider = cameraProviderFuture.get()
             } catch (e: Exception) {
@@ -674,6 +690,8 @@ class MobileScanner(
 //    }
 
     private fun releaseCamera() {
+        // Cancel a start that is still waiting for the camera provider.
+        startGeneration++
         stopAutoTorch()
 
         val owner = activity as LifecycleOwner
@@ -687,7 +705,10 @@ class MobileScanner(
         // Unbind the camera use cases, the preview is a use case.
         // The camera will be closed when the last use case is unbound.
         cameraProvider?.unbindAll()
+        camera = null
+        preview = null
         imageAnalysis = null
+        isPaused = false
 
         // Release the surface for the preview.
         surfaceProducer?.release()
