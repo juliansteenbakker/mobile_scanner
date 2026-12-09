@@ -128,7 +128,8 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
             forName: willTerminate, object: nil, queue: .main
         ) { [weak self] _ in
             self?.terminating = true
-            self?.releaseCamera()
+            // The app exits right after this notification, so a queued stop might never run.
+            self?.releaseCamera(waitUntilStopped: true)
         }
     }
 
@@ -245,15 +246,15 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
     
     // Gets called when a new image is added to the buffer
     public func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        // Ignore invalid texture id.
-        if textureId == nil {
+        // Read the texture id once, because the main thread can release it at any time.
+        guard let frameTextureId = textureId else {
             return
         }
         guard let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             return
         }
         latestBuffer = imageBuffer
-        notifyFrameAvailable(for: textureId)
+        notifyFrameAvailable(for: frameTextureId)
 
         let currentTime = Date().timeIntervalSince1970
         let eligibleForScan = currentTime > nextScanTime && !imagesCurrentlyBeingProcessed
@@ -315,6 +316,11 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
                         }
 
                         DispatchQueue.main.async {
+                            // Drop barcodes from a scan that finished after the camera was paused or stopped.
+                            guard let self, !self.stopped else {
+                                return
+                            }
+
 #if os(iOS)
                             // Always report portrait-ized dimensions on iOS,
                             // matching the convention used in start().
@@ -333,14 +339,14 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
                             ]
 #endif
 
-                            self?.sink?([
+                            self.sink?([
                                 "name": "barcode",
                                 "image": imageData,
                                 "data": barcodes.map({
                                     $0.toMap(
                                         imageWidth: currentImage.width,
                                         imageHeight: currentImage.height,
-                                        scanWindow: self?.scanWindow
+                                        scanWindow: self.scanWindow
                                     )
                                 }),
                             ])
@@ -932,7 +938,7 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
         result(nil)
     }
 
-    func pause(_ call: FlutterMethodCall, _ result: FlutterResult) {
+    func pause(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
         let force = (call.arguments as? Bool) ?? false
         if (!force) {
             if (paused || stopped) {
@@ -942,59 +948,56 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
             }
         }
 
-        releaseCamera()
-
-        result(nil)
+        releaseCamera {
+            result(nil)
+        }
     }
 
-    func stop(_ call: FlutterMethodCall, _ result: FlutterResult) {
+    func stop(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
         let force = (call.arguments as? Bool) ?? false
         if (!paused && stopped && !force) {
             result(nil)
 
             return
         }
-        releaseCamera()
+        releaseCamera {
+            result(nil)
+        }
         releaseTexture()
-
-        result(nil)
     }
 
     /// Release the camera of a start that failed after creating the session, then report the error.
     ///
     /// Otherwise `device` and `captureSession` stay set, and every later start fails
     /// with ``MobileScannerErrorCodes/ALREADY_STARTED_ERROR`` until the app restarts.
-    private func failStart(_ result: FlutterResult, _ error: FlutterError) {
-        releaseCamera()
-        result(error)
+    private func failStart(_ result: @escaping FlutterResult, _ error: FlutterError) {
+        releaseCamera {
+            result(error)
+        }
     }
 
-    private func releaseCamera() {
+    /// Release the camera and stop the capture session.
+    ///
+    /// `stopRunning()` blocks until the session has stopped, which can take seconds,
+    /// so it runs on ``sessionQueue`` instead of the main thread.
+    /// `completion` is called on the main thread once the session has stopped,
+    /// so that the camera is free for the next user when the caller answers.
+    ///
+    /// - Parameter waitUntilStopped: Whether to block until the session has stopped.
+    ///   Only use this when the app is terminating, as a queued stop might never run then.
+    private func releaseCamera(waitUntilStopped: Bool = false, completion: (() -> Void)? = nil) {
 #if os(iOS)
         removeInterfaceOrientationObserver()
 #endif
 
-        if let session = captureSession {
-            // Clear the session right away, so the plugin reads as stopped
-            // and a following `start()` creates a new session.
-            self.captureSession = nil
+        let session = captureSession
+        // Clear the session right away, so the plugin reads as stopped.
+        captureSession = nil
 
-            // `stopRunning()` blocks until the session stops, which can take seconds,
-            // so it must not run on the main thread (#1870).
-            // `sessionQueue` is serial, so a following `start()` runs its `startRunning()`
-            // only after this teardown is done.
-            // The block holds the last reference, so the session is also released here.
-            sessionQueue.async {
-                session.stopRunning()
-
-                session.beginConfiguration()
-                for input in session.inputs {
-                    session.removeInput(input)
-                }
-                for output in session.outputs {
-                    session.removeOutput(output)
-                }
-                session.commitConfiguration()
+        if let session {
+            // Stop delivering frames right away, as the session keeps running until it has stopped.
+            for case let output as AVCaptureVideoDataOutput in session.outputs {
+                output.setSampleBufferDelegate(nil, queue: nil)
             }
         }
 
@@ -1006,6 +1009,38 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
             self.device = nil
         }
         latestBuffer = nil
+
+        guard let session else {
+            completion?()
+
+            return
+        }
+
+        let stopSession = {
+            session.stopRunning()
+            for input in session.inputs {
+                session.removeInput(input)
+            }
+            for output in session.outputs {
+                session.removeOutput(output)
+            }
+        }
+
+        if waitUntilStopped {
+            sessionQueue.sync(execute: stopSession)
+            completion?()
+
+            return
+        }
+
+        // `sessionQueue` is serial, so a later `start()` only starts its session after this one stopped.
+        sessionQueue.async {
+            stopSession()
+
+            if let completion {
+                DispatchQueue.main.async(execute: completion)
+            }
+        }
     }
 
     private func releaseTexture() {
