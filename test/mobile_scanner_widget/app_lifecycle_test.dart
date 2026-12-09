@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -25,7 +25,10 @@ void main() {
     );
 
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: MobileScanner())),
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: MobileScanner(),
+      ),
     );
     await tester.pumpAndSettle();
 
