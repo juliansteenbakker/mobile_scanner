@@ -28,6 +28,7 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
   MobileScannerController({
     this.autoStart = true,
     this.cameraResolution,
+    this.tilesPerSide = 0,
     this.lensType = CameraLensType.any,
     this.detectionSpeed = DetectionSpeed.normal,
     int detectionTimeoutMs = 250,
@@ -65,6 +66,22 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
   ///
   /// Currently only supported on Android.
   final Size? cameraResolution;
+
+  /// Splits each analyzed frame into `tilesPerSide` × `tilesPerSide`
+  /// overlapping tiles and runs the barcode detector on every tile in addition
+  /// to the full frame.
+  ///
+  /// Barcode detectors downscale large frames before analyzing them, so small
+  /// codes in a wide field of view are lost. Each tile spans
+  /// `2 / (tilesPerSide + 1)` of the frame and neighbouring tiles overlap by
+  /// half a tile, so every code smaller than half a tile lies wholly within
+  /// one tile.
+  ///
+  /// Values below 2 disable tiling, which is the default. Tiling is skipped
+  /// while a scan window is set.
+  ///
+  /// Currently only supported on iOS and macOS.
+  final int tilesPerSide;
 
   /// Automatically start the scanner on initialization.
   final bool autoStart;
@@ -544,6 +561,7 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
       cameraDirection: cameraDirection ?? facing,
       cameraLensType: cameraLensType ?? lensType,
       cameraResolution: cameraResolution,
+      tilesPerSide: tilesPerSide,
       detectionSpeed: detectionSpeed,
       detectionTimeoutMs: detectionTimeoutMs,
       formats: formats,

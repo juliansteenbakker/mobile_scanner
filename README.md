@@ -35,6 +35,7 @@ See the example app for detailed implementation information.
 | scanWindow   | :heavy_check_mark: | :heavy_check_mark: | :heavy_check_mark: | :x: |
 | autoZoom     | :heavy_check_mark: | :x:                | :x:                | :x: |
 | autoTorch    | :heavy_check_mark: (requires a light sensor) | :heavy_check_mark: | :heavy_check_mark: | :x: |
+| tilesPerSide | :x:                | :heavy_check_mark: | :heavy_check_mark: | :x: |
 | lensType     | :heavy_check_mark: | :heavy_check_mark: | :x:                | :x: |
 | getSupportedLenses(facing:) | :heavy_check_mark: | :heavy_check_mark: | :x: | :x: |
 | getBestCloseRangeScanningLens | :heavy_check_mark: (always normal) | :heavy_check_mark: (requires iOS 15, falls back to normal) | :x: (always normal) | :x: (always normal) |
@@ -277,6 +278,19 @@ MobileScanner(
   },
 );
 ```
+
+#### Detecting small barcodes in a wide field of view
+
+Vision downscales each frame before it looks for barcodes, so small codes in a high-resolution frame can go undetected. On iOS and macOS, `tilesPerSide` additionally runs the detector on `tilesPerSide` × `tilesPerSide` overlapping tiles of every analyzed frame, and merges the results with those of the full frame:
+
+```dart
+final MobileScannerController controller = MobileScannerController(
+  // 4 tiles per side: the full frame plus 16 tiles.
+  tilesPerSide: 4,
+);
+```
+
+Each tile adds a detection pass, so analysis time grows with the number of tiles. Values below 2 disable tiling (the default), and tiling is skipped while a scan window is set.
 
 #### Switching lens types
 
