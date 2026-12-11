@@ -409,6 +409,21 @@ internal class MobileScannerTest {
 
     @Test
     fun stop_cancelsAStartThatIsStillWaitingForTheCameraProvider() {
+        // The widget stops the scanner before CameraX has loaded the camera provider.
+        assertCancelsPendingStart { it.stop(force = true) }
+    }
+
+    @Test
+    fun stopWithoutForce_cancelsAStartThatIsStillWaitingForTheCameraProvider() {
+        assertCancelsPendingStart { it.stop() }
+    }
+
+    @Test
+    fun dispose_cancelsAStartThatIsStillWaitingForTheCameraProvider() {
+        assertCancelsPendingStart { it.dispose() }
+    }
+
+    private fun assertCancelsPendingStart(cancel: (MobileScanner) -> Unit) {
         val textureRegistry = Mockito.mock(TextureRegistry::class.java)
         @Suppress("UNCHECKED_CAST")
         val cameraProviderFuture =
@@ -425,8 +440,7 @@ internal class MobileScannerTest {
         val listener = ArgumentCaptor.forClass(Runnable::class.java)
         Mockito.verify(cameraProviderFuture).addListener(listener.capture(), Mockito.any())
 
-        // The widget stops the scanner before CameraX has loaded the camera provider.
-        mobileScanner.stop(force = true)
+        cancel(mobileScanner)
         listener.value.run()
 
         // The camera is not bound and no surface is created, but the start call still gets an answer.

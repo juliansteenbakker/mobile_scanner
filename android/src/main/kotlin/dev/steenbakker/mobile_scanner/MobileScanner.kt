@@ -103,6 +103,9 @@ class MobileScanner(
     // a dispose or a newer start can tell that it was cancelled.
     private var startGeneration = 0
 
+    // Whether a start is waiting for the camera provider.
+    private var isStartPending = false
+
     companion object {
         // Configure the `ProcessCameraProvider` to only log errors.
         // This prevents the informational log spam from CameraX.
@@ -472,6 +475,7 @@ class MobileScanner(
         scanner = barcodeScannerFactory(barcodeScannerOptions)
 
         val generation = ++startGeneration
+        isStartPending = true
         val cameraProviderFuture = cameraProviderFactory(activity)
         val mainExecutor = ContextCompat.getMainExecutor(activity)
 
@@ -483,6 +487,8 @@ class MobileScanner(
 
                 return@addListener
             }
+
+            isStartPending = false
 
             try {
                 cameraProvider = cameraProviderFuture.get()
@@ -663,7 +669,7 @@ class MobileScanner(
      */
     fun stop(force: Boolean = false) {
         if (!force) {
-            if (!isPaused && isStopped()) {
+            if (!isPaused && isStopped() && !isStartPending) {
                 throw AlreadyStopped()
             }
         }
@@ -692,6 +698,7 @@ class MobileScanner(
     private fun releaseCamera() {
         // Cancel a start that is still waiting for the camera provider.
         startGeneration++
+        isStartPending = false
         stopAutoTorch()
 
         val owner = activity as LifecycleOwner
@@ -870,7 +877,7 @@ class MobileScanner(
      * Dispose of this scanner instance.
      */
     fun dispose() {
-        if (isStopped()) {
+        if (isStopped() && !isStartPending) {
             return
         }
 
