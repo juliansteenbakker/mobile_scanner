@@ -128,8 +128,7 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
             forName: willTerminate, object: nil, queue: .main
         ) { [weak self] _ in
             self?.terminating = true
-            // The app exits right after this notification, so a queued stop might never run.
-            self?.releaseCamera(waitUntilStopped: true)
+            self?.releaseCamera()
         }
     }
 
@@ -289,7 +288,11 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
 
                         if error != nil {
                             DispatchQueue.main.async {
-                                self?.sink?(FlutterError(
+                                guard let self, !self.stopped else {
+                                    return
+                                }
+
+                                self.sink?(FlutterError(
                                     code: MobileScannerErrorCodes.BARCODE_ERROR,
                                     message: error?.localizedDescription, details: nil))
                             }
@@ -368,6 +371,10 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
                     imagesCurrentlyBeingProcessed = false
                     
                     DispatchQueue.main.async {
+                        guard !self.stopped else {
+                            return
+                        }
+
                         self.sink?(FlutterError(
                             code: MobileScannerErrorCodes.BARCODE_ERROR,
                             message: error.localizedDescription, details: nil))
@@ -942,7 +949,9 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
         let force = (call.arguments as? Bool) ?? false
         if (!force) {
             if (paused || stopped) {
-                result(nil)
+                afterPendingStop {
+                    result(nil)
+                }
 
                 return
             }
@@ -956,7 +965,9 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
     func stop(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
         let force = (call.arguments as? Bool) ?? false
         if (!paused && stopped && !force) {
-            result(nil)
+            afterPendingStop {
+                result(nil)
+            }
 
             return
         }
@@ -982,10 +993,7 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
     /// so it runs on ``sessionQueue`` instead of the main thread.
     /// `completion` is called on the main thread once the session has stopped,
     /// so that the camera is free for the next user when the caller answers.
-    ///
-    /// - Parameter waitUntilStopped: Whether to block until the session has stopped.
-    ///   Only use this when the app is terminating, as a queued stop might never run then.
-    private func releaseCamera(waitUntilStopped: Bool = false, completion: (() -> Void)? = nil) {
+    private func releaseCamera(completion: (() -> Void)? = nil) {
 #if os(iOS)
         removeInterfaceOrientationObserver()
 #endif
@@ -1009,9 +1017,15 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
             self.device = nil
         }
         latestBuffer = nil
+        // A frame callback that was already running can still set the buffer, so clear it again after it.
+        sampleBufferQueue.async { [weak self] in
+            self?.latestBuffer = nil
+        }
 
         guard let session else {
-            completion?()
+            if let completion {
+                afterPendingStop(completion)
+            }
 
             return
         }
@@ -1026,13 +1040,6 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
             }
         }
 
-        if waitUntilStopped {
-            sessionQueue.sync(execute: stopSession)
-            completion?()
-
-            return
-        }
-
         // `sessionQueue` is serial, so a later `start()` only starts its session after this one stopped.
         sessionQueue.async {
             stopSession()
@@ -1040,6 +1047,13 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
             if let completion {
                 DispatchQueue.main.async(execute: completion)
             }
+        }
+    }
+
+    /// Call `completion` on the main thread once a stop that is already queued on ``sessionQueue`` has run.
+    private func afterPendingStop(_ completion: @escaping () -> Void) {
+        sessionQueue.async {
+            DispatchQueue.main.async(execute: completion)
         }
     }
 
