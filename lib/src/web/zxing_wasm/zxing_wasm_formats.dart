@@ -31,7 +31,7 @@ extension ZXingWasmFormatStringToBarcodeFormat on String {
     'DataMatrix' => BarcodeFormat.dataMatrix,
     'EAN8' || 'EAN-8' => BarcodeFormat.ean8,
     'EAN13' || 'ISBN' || 'EAN-13' => BarcodeFormat.ean13,
-    'ITF' => BarcodeFormat.itf,
+    'ITF' => BarcodeFormat.itf14,
     'ITF14' => BarcodeFormat.itf14,
     'MaxiCode' => BarcodeFormat.maxiCode,
     'PDF417' || 'CompactPDF417' || 'MicroPDF417' => BarcodeFormat.pdf417,
@@ -60,9 +60,7 @@ extension BarcodeFormatToZXingWasmString on BarcodeFormat {
     BarcodeFormat.dataMatrix => 'DataMatrix',
     BarcodeFormat.ean8 => 'EAN8',
     BarcodeFormat.ean13 => 'EAN13',
-    BarcodeFormat.itf ||
-    BarcodeFormat.itf2of5 ||
-    BarcodeFormat.itf2of5WithChecksum => 'ITF',
+    BarcodeFormat.itf2of5 || BarcodeFormat.itf2of5WithChecksum => 'ITF',
     BarcodeFormat.itf14 => 'ITF14',
     BarcodeFormat.maxiCode => 'MaxiCode',
     BarcodeFormat.pdf417 => 'PDF417',

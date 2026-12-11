@@ -408,15 +408,15 @@ Future<void> dispose() async {
 
 ## Known Limitations
 
-### `rawBytes` on iOS and macOS
+### Raw bytes on iOS and macOS
 
-Apple's Vision framework does not provide a direct API for reading the raw payload bytes of a scanned barcode. The `rawBytes` field is populated on a best-effort basis using two strategies, each with constraints.
+Apple's Vision framework does not provide a direct API for reading the raw payload bytes of a scanned barcode. The bytes in `rawDecodedBytes` are filled in on a best-effort basis using two strategies, each with constraints.
 
 #### QR codes
 
 Two strategies are used in combination. For Byte-mode segments the error-corrected bit stream from `CIQRCodeDescriptor` is parsed directly. For all other modes the decoded string from `payloadStringValue` is re-encoded to Latin-1 as a fallback.
 
-| Scenario                                        | `rawBytes` result                                              |
+| Scenario                                        | Bytes in `rawDecodedBytes`                                     |
 |-------------------------------------------------|----------------------------------------------------------------|
 | Byte mode (UTF-8, arbitrary binary data)        | Correct — parsed directly from bit stream                      |
 | Numeric mode (digits only)                      | Correct — recovered via string fallback                        |
@@ -425,25 +425,25 @@ Two strategies are used in combination. For Byte-mode segments the error-correct
 
 #### Aztec, DataMatrix, PDF417 and linear formats (Code 128, EAN, etc.)
 
-Apple Vision decodes the payload as a string internally using a Latin-1 (ISO-8859-1) interpretation of the raw bytes. `rawBytes` is recovered by re-encoding that string back to Latin-1.
+Apple Vision decodes the payload as a string internally using a Latin-1 (ISO-8859-1) interpretation of the raw bytes. The bytes are recovered by re-encoding that string back to Latin-1.
 
-| Byte value range                                            | `rawBytes` result                                                                                            |
+| Byte value range                                            | Bytes in `rawDecodedBytes`                                                                                   |
 |-------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
 | `0x00`–`0x7F` (ASCII)                                       | Correct                                                                                                      |
 | `0xA0`–`0xFF` (upper Latin-1, includes `ø`, `é`, `ü`, etc.) | Correct                                                                                                      |
 | `0x80`–`0x9F` (Windows-1252 special range)                  | `null` — Apple maps these to Unicode code points above U+00FF, which cannot be round-tripped through Latin-1 |
 
-This means arbitrary binary payloads that happen to contain bytes in the `0x80`–`0x9F` range will result in `rawBytes` being `null` for those formats.
+This means arbitrary binary payloads that happen to contain bytes in the `0x80`–`0x9F` range have no decoded bytes for those formats.
 
 #### Android, Windows and Web
 
-On Android, `rawBytes` is fully supported for all formats and encoding modes via MLKit.
+On Android, `rawDecodedBytes` is fully supported for all formats and encoding modes via MLKit.
 
-On Windows, `rawBytes` is fully supported for all formats and encoding modes via zxing-cpp.
+On Windows, `rawDecodedBytes` is fully supported for all formats and encoding modes via zxing-cpp.
 
 On Web, support depends on the active detection backend:
 
-| Backend                | `rawBytes` support                                      |
+| Backend                | `rawDecodedBytes` support                               |
 |------------------------|---------------------------------------------------------|
 | Native BarcodeDetector | :x: Not available (browser API returns decoded text only) |
 | zxing-wasm             | :heavy_check_mark: Fully supported                      |

@@ -13,7 +13,7 @@ void main() {
       expect('data_matrix'.toBarcodeFormat, BarcodeFormat.dataMatrix);
       expect('ean_8'.toBarcodeFormat, BarcodeFormat.ean8);
       expect('ean_13'.toBarcodeFormat, BarcodeFormat.ean13);
-      expect('itf'.toBarcodeFormat, BarcodeFormat.itf);
+      expect('itf'.toBarcodeFormat, BarcodeFormat.itf14);
       expect('pdf417'.toBarcodeFormat, BarcodeFormat.pdf417);
       expect('qr_code'.toBarcodeFormat, BarcodeFormat.qrCode);
       expect('upc_a'.toBarcodeFormat, BarcodeFormat.upcA);
@@ -29,7 +29,6 @@ void main() {
 
   group('BarcodeFormat to BarcodeDetector format string', () {
     test('maps the ITF variants to itf', () {
-      expect(BarcodeFormat.itf.toBarcodeDetectorString, 'itf');
       expect(BarcodeFormat.itf14.toBarcodeDetectorString, 'itf');
       expect(BarcodeFormat.itf2of5.toBarcodeDetectorString, 'itf');
       expect(BarcodeFormat.itf2of5WithChecksum.toBarcodeDetectorString, 'itf');
