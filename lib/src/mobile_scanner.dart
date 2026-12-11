@@ -434,7 +434,12 @@ class _MobileScannerState extends State<MobileScanner>
           unawaited(controller.start());
         }
       case AppLifecycleState.inactive:
-        unawaited(controller.stop());
+        // Leave a pending restart alone. Cancelling it would leave the
+        // camera stopped if the app resumes right away, because resuming
+        // does not start the camera while a start is pending.
+        if (!controller.value.isStarting) {
+          unawaited(controller.stop());
+        }
     }
   }
 

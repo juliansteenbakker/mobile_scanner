@@ -118,6 +118,147 @@ void main() {
     expect(first.value.isRunning, isTrue);
     expect(MobileScannerController.platformSessionOwner, same(first));
   });
+
+  group('stop during a pending start', () {
+    test('stops the camera once it has started', () async {
+      final startGate = Completer<void>();
+      platform.startGate = startGate;
+
+      final controller = MobileScannerController(autoStart: false)..attach();
+      final start = controller.start();
+      await pumpEventQueue();
+
+      var isStopped = false;
+      final stop = controller.stop().then((_) => isStopped = true);
+      await pumpEventQueue();
+
+      expect(isStopped, isFalse, reason: 'the camera is still starting');
+
+      startGate.complete();
+      await Future.wait([start, stop]);
+
+      expect(platform.stopCalls, 1);
+      expect(controller.value.isStarting, isFalse);
+      expect(controller.value.isRunning, isFalse);
+      expect(controller.value.error, isNull);
+      expect(MobileScannerController.platformSessionOwner, isNull);
+    });
+
+    test('lets another controller start the camera next', () async {
+      final startGate = Completer<void>();
+      platform.startGate = startGate;
+
+      final first = MobileScannerController(autoStart: false)..attach();
+      final firstStart = first.start();
+      await pumpEventQueue();
+      final firstStop = first.stop();
+
+      final second = MobileScannerController(autoStart: false)..attach();
+      final secondStart = second.start();
+
+      startGate.complete();
+      await Future.wait([firstStart, firstStop, secondStart]);
+
+      expect(second.value.error, isNull);
+      expect(second.value.isRunning, isTrue);
+      expect(MobileScannerController.platformSessionOwner, same(second));
+    });
+
+    test(
+      'does not start the camera of a start that waits for the lock',
+      () async {
+        final startGate = Completer<void>();
+        platform.startGate = startGate;
+
+        final first = MobileScannerController(autoStart: false)..attach();
+        final firstStart = first.start();
+
+        final second = MobileScannerController(autoStart: false)..attach();
+        final secondStart = second.start();
+        await pumpEventQueue();
+        final secondStop = second.stop();
+
+        startGate.complete();
+        await Future.wait([firstStart, secondStart, secondStop]);
+
+        expect(platform.startCalls, 1);
+        expect(platform.stopCalls, 0);
+        expect(second.value.isStarting, isFalse);
+        expect(first.value.isRunning, isTrue);
+        expect(MobileScannerController.platformSessionOwner, same(first));
+      },
+    );
+
+    test('a start right after the stop starts the camera again', () async {
+      final startGate = Completer<void>();
+      platform.startGate = startGate;
+
+      final controller = MobileScannerController(autoStart: false)..attach();
+      final firstStart = controller.start();
+      await pumpEventQueue();
+
+      final stop = controller.stop();
+      final secondStart = controller.start();
+
+      startGate.complete();
+      await Future.wait([firstStart, stop, secondStart]);
+
+      expect(platform.startCalls, 2);
+      expect(controller.value.error, isNull);
+      expect(controller.value.isRunning, isTrue);
+    });
+
+    test('reports an error of the platform stop to the stop', () async {
+      final startGate = Completer<void>();
+      platform
+        ..startGate = startGate
+        ..stopError = Exception('stop failed');
+
+      final controller = MobileScannerController(autoStart: false)..attach();
+      final start = controller.start();
+      await pumpEventQueue();
+      final stop = controller.stop();
+
+      startGate.complete();
+
+      await expectLater(stop, throwsException);
+      await start;
+
+      expect(controller.value.isStarting, isFalse);
+      expect(controller.value.isRunning, isFalse);
+    });
+
+    test('a stop while waiting for the widget is not an error', () async {
+      final controller = MobileScannerController(autoStart: false);
+      final start = controller.start();
+
+      await controller.stop();
+      await start;
+
+      expect(platform.startCalls, 0);
+      expect(controller.value.error, isNull);
+    });
+  });
+
+  test('a scan window set while another controller holds the session '
+      'is applied when this controller starts again', () async {
+    final first = MobileScannerController(autoStart: false)..attach();
+    await first.start();
+    await first.stop();
+
+    final second = MobileScannerController(autoStart: false)..attach();
+    await second.start();
+
+    const window = Rect.fromLTWH(10, 10, 50, 50);
+    await first.updateScanWindow(window);
+
+    expect(platform.scanWindows, isEmpty);
+
+    await second.stop();
+    await first.start();
+
+    expect(platform.scanWindows, [window]);
+  });
 }
 
 /// A platform that, like the native and web implementations,
@@ -131,9 +272,17 @@ class SingleSessionMobileScannerPlatform extends MobileScannerPlatform {
 
   Completer<void>? startGate;
   Completer<void>? stopGate;
+  Exception? stopError;
   Completer<void>? pauseGate;
 
   bool _isPaused = false;
+
+  final List<Rect?> scanWindows = [];
+
+  @override
+  Future<void> updateScanWindow(Rect? window) async {
+    scanWindows.add(window);
+  }
 
   @override
   Stream<BarcodeCapture?> get barcodesStream => const Stream.empty();
@@ -175,6 +324,11 @@ class SingleSessionMobileScannerPlatform extends MobileScannerPlatform {
 
     // Like the web, the session is only cleared once the teardown is done.
     await stopGate?.future;
+
+    if (stopError case final error?) {
+      throw error;
+    }
+
     _hasSession = false;
     _isPaused = false;
   }
