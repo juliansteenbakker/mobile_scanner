@@ -168,6 +168,14 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
   // Whether the platform is starting the camera for this controller,
   // as opposed to this start still waiting for the lock.
   bool _isPlatformStarting = false;
+  // Incremented by every stop(), so that a pending start() can tell
+  // that it was cancelled.
+  int _stopGeneration = 0;
+  // The start() of this controller that has not completed yet, if any,
+  // with the stop generation it was called in.
+  ({Future<void> done, int stopGeneration})? _pendingStart;
+  // A scan window that was set while another controller held the session.
+  (Rect?,)? _deferredScanWindow;
   // This completer keeps track of whether the MobileScanner widget,
   // that is attached to this controller,
   // called its `initState()` lifecycle method.
@@ -482,6 +490,8 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
       );
     }
 
+    final stopGeneration = _stopGeneration;
+
     // If start was called before the MobileScanner widget
     // had a chance to call its initState method,
     // wait for it to be called, using a timeout.
@@ -492,6 +502,11 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
       await _isAttachedCompleter.future
           .timeout(const Duration(milliseconds: 500))
           .catchError((Object error, StackTrace stackTrace) {
+            // A start that was stopped in the meantime is not an error.
+            if (_stopGeneration != stopGeneration) {
+              return;
+            }
+
             throw MobileScannerException(
               errorCode: MobileScannerErrorCode.controllerNotAttached,
               errorDetails: MobileScannerErrorDetails(
@@ -522,8 +537,22 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
       );
     }
 
-    // Do nothing if the camera is already running.
-    if (value.isRunning) {
+    // A start that was cancelled by stop() may still be stopping the camera.
+    for (
+      var pending = _pendingStart;
+      pending != null && pending.stopGeneration != _stopGeneration;
+      pending = _pendingStart
+    ) {
+      await pending.done;
+
+      if (_isDisposed) {
+        return;
+      }
+    }
+
+    // Do nothing if the camera is already running,
+    // or if this start was stopped before it began.
+    if (value.isRunning || _stopGeneration != stopGeneration) {
       return;
     }
 
@@ -555,12 +584,15 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
       initialZoom: initialZoom,
     );
 
+    final done = Completer<void>();
+    _pendingStart = (done: done.future, stopGeneration: stopGeneration);
+
     try {
       _hasPendingPlatformStart = true;
 
       final viewAttributes = await _lockPlatformSession(() async {
         try {
-          if (_isDisposed) {
+          if (_isDisposed || _stopGeneration != stopGeneration) {
             return null;
           }
 
@@ -577,6 +609,15 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
           if (!_isDisposed) {
             // This controller now holds the platform camera session.
             _platformSessionOwner = this;
+
+            // A stop() during the start stops the camera here,
+            // before another controller can take the lock.
+            if (_stopGeneration != stopGeneration) {
+              _platformSessionOwner = null;
+              await MobileScannerPlatform.instance.stop();
+
+              return null;
+            }
           }
 
           return attributes;
@@ -597,6 +638,11 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
       });
 
       if (viewAttributes == null) {
+        if (!_isDisposed) {
+          _disposeListeners();
+          value = value.copyWith(isStarting: false);
+        }
+
         return;
       }
 
@@ -614,6 +660,10 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
           // Updates are provided by the `torchStateStream`.
           torchState: viewAttributes.currentTorchMode,
         );
+
+        if (_deferredScanWindow case (final window,)) {
+          unawaited(updateScanWindow(window));
+        }
       }
     } on MobileScannerException catch (error) {
       // The initialization finished with an error.
@@ -631,6 +681,12 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
           zoomScale: 1,
         );
       }
+    } finally {
+      if (identical(_pendingStart?.done, done.future)) {
+        _pendingStart = null;
+      }
+
+      done.complete();
     }
   }
 
@@ -638,8 +694,18 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
   ///
   /// After calling this method, the camera can be restarted using [start].
   ///
+  /// If the camera is still starting, that start is cancelled,
+  /// and this method completes once the camera has been stopped again.
+  ///
   /// Does nothing if the camera is already stopped.
   Future<void> stop() async {
+    _stopGeneration++;
+
+    if (_pendingStart case final pending? when !_isDisposed) {
+      await pending.done;
+      return;
+    }
+
     if (_stop()) {
       await _lockPlatformSession(() async {
         if (_isOwnedByOtherController) {
@@ -855,6 +921,15 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
     if (_isDisposed || !value.isInitialized) {
       return;
     }
+
+    // The session of another controller must not get this scan window.
+    // It is applied once this controller starts the camera again.
+    if (_isOwnedByOtherController) {
+      _deferredScanWindow = (window,);
+      return;
+    }
+
+    _deferredScanWindow = null;
 
     await MobileScannerPlatform.instance.updateScanWindow(window);
   }

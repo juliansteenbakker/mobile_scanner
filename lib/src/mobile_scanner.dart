@@ -434,7 +434,12 @@ class _MobileScannerState extends State<MobileScanner>
           unawaited(controller.start());
         }
       case AppLifecycleState.inactive:
-        unawaited(controller.stop());
+        // Leave a pending start alone. The camera permission prompt makes
+        // the app inactive while the camera starts, and stopping now would
+        // cancel the start that showed the prompt.
+        if (!controller.value.isStarting) {
+          unawaited(controller.stop());
+        }
     }
   }
 
