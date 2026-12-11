@@ -4,25 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mobile_scanner/src/utils/scan_window_utils.dart';
 
-/// Calculate the scaling ratios for width and height to fit the provided
-/// [cameraPreviewSize] into the specified [size],
-/// based on the specified [boxFit].
-///
-/// Returns a record containing the width and height scaling ratios.
-@Deprecated('Use ScanWindowUtils.calculateBoxFitRatio instead.')
-({double widthRatio, double heightRatio}) calculateBoxFitRatio(
-  BoxFit boxFit,
-  Size cameraPreviewSize,
-  Size size,
-) {
-  // TODO(navaronbracke): remove the deprecated method in the next release
-  return ScanWindowUtils.calculateBoxFitRatio(
-    boxFit: boxFit,
-    cameraPreviewSize: cameraPreviewSize,
-    size: size,
-  );
-}
-
 /// A [CustomPainter] that draws the barcode as an outlined barcode box with
 /// rounded corners and a displayed value.
 class BarcodePainter extends CustomPainter {

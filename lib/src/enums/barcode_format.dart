@@ -33,10 +33,6 @@ enum BarcodeFormat {
   /// Barcode format constant for Interleaved 2 of 5, with a checksum.
   itf2of5WithChecksum(127),
 
-  /// Barcode format constant for ITF (Interleaved Two-of-Five).
-  @Deprecated('Use BarcodeFormats.itf14 instead.')
-  itf(128),
-
   /// Barcode format constant for ITF-14 (Interleaved Two-of-Five).
   itf14(128),
 
@@ -122,13 +118,6 @@ enum BarcodeFormat {
         throw ArgumentError.value(value, 'value', 'Invalid raw value.');
     }
   }
-
-  /// This constant represents the old value for [BarcodeFormat.codabar].
-  ///
-  /// Prefer using the new [BarcodeFormat.codabar] constant,
-  /// as the `codebar` value will be removed in a future release.
-  @Deprecated('Use BarcodeFormat.codabar instead.')
-  static const BarcodeFormat codebar = codabar;
 
   /// The raw value of the barcode format.
   final int rawValue;

@@ -135,9 +135,6 @@ extension ZXingWasmReadResultToBarcode on ZXingWasmReadResult {
       corners: corners,
       format: format.toBarcodeFormat,
       displayValue: text,
-      // Populate deprecated rawBytes for backward compatibility.
-      // ignore: deprecated_member_use_from_same_package
-      rawBytes: rawBytes,
       rawDecodedBytes:
           rawBytes != null ? DecodedBarcodeBytes(bytes: rawBytes) : null,
       rawValue: text,

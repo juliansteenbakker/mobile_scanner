@@ -239,7 +239,7 @@ extension on BarcodeFormat {
       BarcodeFormat.ean13 => 7,
       // ITF 2 of 5 is not supported by ZXing.
       BarcodeFormat.itf2of5 || BarcodeFormat.itf2of5WithChecksum => 8,
-      BarcodeFormat.itf || BarcodeFormat.itf14 => 8,
+      BarcodeFormat.itf14 => 8,
       BarcodeFormat.maxiCode => 9,
       BarcodeFormat.pdf417 => 10,
       BarcodeFormat.qrCode => 11,

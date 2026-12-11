@@ -39,8 +39,6 @@ void main() {
           BarcodeFormat.values.map((e) => e.rawValue).toSet();
       final actualRawValues = values.keys.toSet();
 
-      // Deprecated formats are collapsed into their replacements,
-      // so compare the values using a Set.
       expect(
         actualRawValues.length,
         expectedRawValues.length,
@@ -69,7 +67,6 @@ void main() {
         BarcodeFormat.ean8: 64,
         BarcodeFormat.itf2of5: 126,
         BarcodeFormat.itf2of5WithChecksum: 127,
-        BarcodeFormat.itf: 128,
         BarcodeFormat.itf14: 128,
         BarcodeFormat.qrCode: 256,
         BarcodeFormat.upcA: 512,
