@@ -1,5 +1,14 @@
 # Changelog
 
+## [7.5.2](https://github.com/juliansteenbakker/mobile_scanner/compare/v7.5.1...v7.5.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **android:** stopping or disposing the scanner while CameraX is still loading no longer binds the camera afterwards ([#1886](https://github.com/juliansteenbakker/mobile_scanner/issues/1886)) ([698567a](https://github.com/juliansteenbakker/mobile_scanner/commit/698567aaa9bb5946c6377f4ed1a2825eb5ede602))
+* **ios:** restore continuous autofocus after tap-to-focus ([#1882](https://github.com/juliansteenbakker/mobile_scanner/issues/1882)) ([2fd3649](https://github.com/juliansteenbakker/mobile_scanner/commit/2fd3649c2635ffe93b879b2e4d7ecaec84b86dc2))
+* stop() during a pending start() now cancels that start instead of letting the camera come up ([#1894](https://github.com/juliansteenbakker/mobile_scanner/issues/1894)) ([548e59c](https://github.com/juliansteenbakker/mobile_scanner/commit/548e59c5b36706043966da3d632f44531331eb8f))
+
 ## [7.5.1](https://github.com/juliansteenbakker/mobile_scanner/compare/v7.5.0...v7.5.1) (2026-12-11)
 
 
