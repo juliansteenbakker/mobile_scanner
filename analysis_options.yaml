@@ -9,6 +9,7 @@ analyzer:
     - android/**
     - ios/**
     - macos/**
+    - windows/**
 
 formatter:
   page_width: 80
