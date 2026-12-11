@@ -52,7 +52,7 @@ class MobileScanner extends StatefulWidget {
   /// The error builder for the camera preview.
   ///
   /// If this is null, a black [ColoredBox],
-  /// with a centered white Material error icon is used as error widget.
+  /// with a centered white warning sign is used as error widget.
   final Widget Function(BuildContext, MobileScannerException)? errorBuilder;
 
   /// The [BoxFit] for the camera preview.
