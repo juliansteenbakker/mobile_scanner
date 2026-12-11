@@ -208,6 +208,26 @@ void main() {
       expect(controller.value.isRunning, isTrue);
     });
 
+    test('reports an error of the platform stop to the stop', () async {
+      final startGate = Completer<void>();
+      platform
+        ..startGate = startGate
+        ..stopError = Exception('stop failed');
+
+      final controller = MobileScannerController(autoStart: false)..attach();
+      final start = controller.start();
+      await pumpEventQueue();
+      final stop = controller.stop();
+
+      startGate.complete();
+
+      await expectLater(stop, throwsException);
+      await start;
+
+      expect(controller.value.isStarting, isFalse);
+      expect(controller.value.isRunning, isFalse);
+    });
+
     test('a stop while waiting for the widget is not an error', () async {
       final controller = MobileScannerController(autoStart: false);
       final start = controller.start();
@@ -252,6 +272,7 @@ class SingleSessionMobileScannerPlatform extends MobileScannerPlatform {
 
   Completer<void>? startGate;
   Completer<void>? stopGate;
+  Exception? stopError;
   Completer<void>? pauseGate;
 
   bool _isPaused = false;
@@ -303,6 +324,11 @@ class SingleSessionMobileScannerPlatform extends MobileScannerPlatform {
 
     // Like the web, the session is only cleared once the teardown is done.
     await stopGate?.future;
+
+    if (stopError case final error?) {
+      throw error;
+    }
+
     _hasSession = false;
     _isPaused = false;
   }

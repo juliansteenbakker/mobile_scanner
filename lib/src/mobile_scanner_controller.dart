@@ -171,9 +171,8 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
   // Incremented by every stop(), so that a pending start() can tell
   // that it was cancelled.
   int _stopGeneration = 0;
-  // The start() of this controller that has not completed yet, if any,
-  // with the stop generation it was called in.
-  ({Future<void> done, int stopGeneration})? _pendingStart;
+  // The start() of this controller that has not completed yet, if any.
+  _PendingStart? _pendingStart;
   // A scan window that was set while another controller held the session.
   (Rect?,)? _deferredScanWindow;
   // This completer keeps track of whether the MobileScanner widget,
@@ -584,8 +583,8 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
       initialZoom: initialZoom,
     );
 
-    final done = Completer<void>();
-    _pendingStart = (done: done.future, stopGeneration: stopGeneration);
+    final pendingStart = _PendingStart(stopGeneration);
+    _pendingStart = pendingStart;
 
     try {
       _hasPendingPlatformStart = true;
@@ -614,7 +613,13 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
             // before another controller can take the lock.
             if (_stopGeneration != stopGeneration) {
               _platformSessionOwner = null;
-              await MobileScannerPlatform.instance.stop();
+
+              try {
+                await MobileScannerPlatform.instance.stop();
+              } on Object catch (error, stackTrace) {
+                // Reported by the stop() that cancelled this start.
+                pendingStart.stopError = (error, stackTrace);
+              }
 
               return null;
             }
@@ -682,11 +687,11 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
         );
       }
     } finally {
-      if (identical(_pendingStart?.done, done.future)) {
+      if (identical(_pendingStart, pendingStart)) {
         _pendingStart = null;
       }
 
-      done.complete();
+      pendingStart.complete();
     }
   }
 
@@ -703,6 +708,11 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
 
     if (_pendingStart case final pending? when !_isDisposed) {
       await pending.done;
+
+      if (pending.stopError case (final error, final stackTrace)) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+
       return;
     }
 
@@ -1066,4 +1076,21 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
 
     _isAttachedCompleter.complete();
   }
+}
+
+class _PendingStart {
+  _PendingStart(this.stopGeneration);
+
+  /// The stop generation that the start was called in.
+  final int stopGeneration;
+
+  /// An error of the platform stop that cancelled the start.
+  (Object, StackTrace)? stopError;
+
+  final Completer<void> _done = Completer<void>();
+
+  /// Completes when the start has completed, with or without an error.
+  Future<void> get done => _done.future;
+
+  void complete() => _done.complete();
 }
