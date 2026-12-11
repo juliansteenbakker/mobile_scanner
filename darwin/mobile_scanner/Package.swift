@@ -6,8 +6,8 @@ import PackageDescription
 let package = Package(
     name: "mobile_scanner",
     platforms: [
-        .iOS("12.0"),
-        .macOS("10.14")
+        .iOS("13.0"),
+        .macOS("10.15")
     ],
     products: [
         .library(name: "mobile-scanner", targets: ["mobile_scanner"])
