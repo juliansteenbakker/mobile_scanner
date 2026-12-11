@@ -53,8 +53,8 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
 
   /// The desired resolution for the camera.
   ///
-  /// When this value is provided, the camera will try to match this resolution,
-  /// or fallback to the closest available resolution.
+  /// On Android and the web, the camera will try to match this resolution,
+  /// or fall back to the closest available resolution.
   /// When this is null, Android defaults to a resolution of 640x480.
   ///
   /// Bear in mind that changing the resolution has an effect on the aspect
