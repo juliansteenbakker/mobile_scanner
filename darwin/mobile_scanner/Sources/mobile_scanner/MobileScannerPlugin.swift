@@ -485,6 +485,7 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
         let lensType:Int = argReader.int(key: "lensType") ?? -1
         let speed:Int = argReader.int(key: "speed") ?? 0
         let timeoutMs:Int = argReader.int(key: "timeout") ?? 0
+        let cameraResolution: [Int]? = argReader.intArray(key: "cameraResolution")
         let initialZoom: CGFloat? = {
             if let zoomValue = argReader.float(key: "initialZoom") {
                 return CGFloat(zoomValue)
@@ -560,7 +561,13 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
                 message: error.localizedDescription, details: nil))
             return
         }
-        captureSession!.sessionPreset = AVCaptureSession.Preset.high
+        var sessionPreset = AVCaptureSession.Preset.high
+        if (cameraResolution?.max() ?? 0) >= 3840,
+           #available(macOS 10.15, *),
+           captureSession!.canSetSessionPreset(.hd4K3840x2160) {
+            sessionPreset = .hd4K3840x2160
+        }
+        captureSession!.sessionPreset = sessionPreset
 
         let videoOutput = AVCaptureVideoDataOutput()
 
@@ -1257,6 +1264,10 @@ class MapArgumentReader {
 
     func stringArray(key: String) -> [String]? {
         return args?[key] as? [String]
+    }
+
+    func intArray(key: String) -> [Int]? {
+        return (args?[key] as? [NSNumber])?.map { $0.intValue }
     }
 
     func toSymbology() -> [VNBarcodeSymbology] {

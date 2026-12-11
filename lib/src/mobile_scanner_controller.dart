@@ -63,7 +63,9 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
   /// When the camera orientation changes,
   /// the resolution will be flipped to match the new dimensions of the display.
   ///
-  /// Currently only supported on Android.
+  /// On iOS and macOS, a resolution of 3840 pixels or more on its longer side
+  /// selects the 4K (3840x2160) capture preset when the camera supports it.
+  /// Any other value keeps the default high preset.
   final Size? cameraResolution;
 
   /// Automatically start the scanner on initialization.
