@@ -116,7 +116,6 @@ class MobileScannerHandler(
         methodChannel = null
         deviceOrientationChannel?.setStreamHandler(null)
         deviceOrientationChannel = null
-        barcodeHandler.dispose()
         mobileScanner?.dispose()
         mobileScanner = null
 

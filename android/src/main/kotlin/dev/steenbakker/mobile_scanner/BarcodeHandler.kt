@@ -32,6 +32,7 @@ class BarcodeHandler(binaryMessenger: BinaryMessenger) : EventChannel.StreamHand
 
     fun dispose() {
         eventChannel.setStreamHandler(null)
+        eventSink = null
     }
 
     override fun onListen(event: Any?, eventSink: EventChannel.EventSink?) {
