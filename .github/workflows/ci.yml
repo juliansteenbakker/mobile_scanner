@@ -316,6 +316,11 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v7
 
+      # subosito/flutter-action extracts the SDK with unzip,
+      # which the Windows runner image does not include.
+      - name: Install unzip
+        run: choco install unzip --no-progress -y
+
       - name: Set Up Flutter
         uses: subosito/flutter-action@v2
         with:
