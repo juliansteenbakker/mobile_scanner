@@ -5,7 +5,13 @@
       "release-type": "dart",
       "package-name": "mobile_scanner",
       "changelog-path": "CHANGELOG.md",
-      "include-component-in-tag": false
+      "include-component-in-tag": false,
+      "versioning": "prerelease",
+      "prerelease-type": "beta",
+      "prerelease": true,
+      "extra-files": [
+        "darwin/mobile_scanner.podspec"
+      ]
     }
   }
 }

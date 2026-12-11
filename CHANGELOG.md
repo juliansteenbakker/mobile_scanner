@@ -1,5 +1,31 @@
 # Changelog
 
+## [7.5.2](https://github.com/juliansteenbakker/mobile_scanner/compare/v7.5.1...v7.5.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **android:** stopping or disposing the scanner while CameraX is still loading no longer binds the camera afterwards ([#1886](https://github.com/juliansteenbakker/mobile_scanner/issues/1886)) ([698567a](https://github.com/juliansteenbakker/mobile_scanner/commit/698567aaa9bb5946c6377f4ed1a2825eb5ede602))
+* **ios:** restore continuous autofocus after tap-to-focus ([#1882](https://github.com/juliansteenbakker/mobile_scanner/issues/1882)) ([2fd3649](https://github.com/juliansteenbakker/mobile_scanner/commit/2fd3649c2635ffe93b879b2e4d7ecaec84b86dc2))
+* stop() during a pending start() now cancels that start instead of letting the camera come up ([#1894](https://github.com/juliansteenbakker/mobile_scanner/issues/1894)) ([548e59c](https://github.com/juliansteenbakker/mobile_scanner/commit/548e59c5b36706043966da3d632f44531331eb8f))
+
+## [7.5.1](https://github.com/juliansteenbakker/mobile_scanner/compare/v7.5.0...v7.5.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **android:** opt in to experimental CameraX APIs so lintDebug passes ([#1852](https://github.com/juliansteenbakker/mobile_scanner/issues/1852)) ([afc29ed](https://github.com/juliansteenbakker/mobile_scanner/commit/afc29ed8b6b304e41901abfb55babbb260b62747))
+* **android:** prevent crash when listing the available cameras throws in start() ([#1873](https://github.com/juliansteenbakker/mobile_scanner/issues/1873)) ([3b20653](https://github.com/juliansteenbakker/mobile_scanner/commit/3b20653f6cd6cfdf1956e41bd3008fc3e0cc9299))
+* **apple:** remove deprecated devices(for:) calls and unused device binding ([#1862](https://github.com/juliansteenbakker/mobile_scanner/issues/1862)) ([f03edc9](https://github.com/juliansteenbakker/mobile_scanner/commit/f03edc995964e4e7e1e7e20d5319b936db423988))
+* do not restart the scanner on resume while a start is in progress ([#1864](https://github.com/juliansteenbakker/mobile_scanner/issues/1864)) ([9a5467b](https://github.com/juliansteenbakker/mobile_scanner/commit/9a5467bd9b8e93739903fefa4bf2cea423d7bb43))
+* draw a warning sign as the default error icon instead of the Material error icon ([#1865](https://github.com/juliansteenbakker/mobile_scanner/issues/1865)) ([4b0c25b](https://github.com/juliansteenbakker/mobile_scanner/commit/4b0c25bc8da04af0aff3564a646acd940c4960a8))
+* **ios:** stop the capture session off the main thread ([#1878](https://github.com/juliansteenbakker/mobile_scanner/issues/1878)) ([39d87b3](https://github.com/juliansteenbakker/mobile_scanner/commit/39d87b374e49640b88f495b79c9a4b128fb15927))
+* keep events stream alive across stop() ([#1874](https://github.com/juliansteenbakker/mobile_scanner/issues/1874)) ([71cdf86](https://github.com/juliansteenbakker/mobile_scanner/commit/71cdf86e88b2f3ad3054f3cfdc5f8c5ce2e66bb1))
+* stop() and pause() wait for a pending start() and no longer stop a camera session held by another controller ([#1856](https://github.com/juliansteenbakker/mobile_scanner/issues/1856)) ([c6107f7](https://github.com/juliansteenbakker/mobile_scanner/commit/c6107f77f4d0a38fb3c71907712a4c707d7898e7))
+* **web:** bump zxing-wasm from 3.1.6 to 3.1.8 ([#1877](https://github.com/juliansteenbakker/mobile_scanner/issues/1877)) ([3315d41](https://github.com/juliansteenbakker/mobile_scanner/commit/3315d41422b2115110ed852975fcc0c4756107c4))
+* **web:** play the camera preview inline and muted ([#1855](https://github.com/juliansteenbakker/mobile_scanner/issues/1855)) ([676312e](https://github.com/juliansteenbakker/mobile_scanner/commit/676312ed7a89acdbc4d256ec0c198409474fc8c4))
+* **web:** resume barcode detection after pause ([#1851](https://github.com/juliansteenbakker/mobile_scanner/issues/1851)) ([9b76ebe](https://github.com/juliansteenbakker/mobile_scanner/commit/9b76ebe8089b5fa9e11276527554f4ca134eb0d0))
+
 ## [7.5.0](https://github.com/juliansteenbakker/mobile_scanner/compare/v7.4.4...v7.5.0) (2026-11-01)
 
 

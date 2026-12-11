@@ -51,8 +51,8 @@ class MobileScanner extends StatefulWidget {
 
   /// The error builder for the camera preview.
   ///
-  /// If this is null, a black [ColoredBox],
-  /// with a centered white Material error icon is used as error widget.
+  /// If this is null, a black [ColoredBox] with a centered white warning sign
+  /// and the error message is used as error widget.
   final Widget Function(BuildContext, MobileScannerException)? errorBuilder;
 
   /// The [BoxFit] for the camera preview.
@@ -428,9 +428,18 @@ class _MobileScannerState extends State<MobileScanner>
       case AppLifecycleState.paused:
         return;
       case AppLifecycleState.resumed:
-        unawaited(controller.start());
+        // Do not start again while a previous start is still in progress,
+        // as start() throws in that case.
+        if (!controller.value.isStarting) {
+          unawaited(controller.start());
+        }
       case AppLifecycleState.inactive:
-        unawaited(controller.stop());
+        // Leave a pending restart alone. Cancelling it would leave the
+        // camera stopped if the app resumes right away, because resuming
+        // does not start the camera while a start is pending.
+        if (!controller.value.isStarting) {
+          unawaited(controller.stop());
+        }
     }
   }
 
