@@ -1,5 +1,33 @@
 # Changelog
 
+## [8.0.0-beta.1](https://github.com/juliansteenbakker/mobile_scanner/compare/v7.5.2...v8.0.0-beta.1) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* the deprecated APIs are removed. Use BarcodeFormat.itf14 instead of BarcodeFormat.itf, BarcodeFormat.codabar instead of BarcodeFormat.codebar, Barcode.rawDecodedBytes instead of Barcode.rawBytes, and ScanWindowUtils.calculateBoxFitRatio instead of the top-level calculateBoxFitRatio. The web now reports ITF barcodes as BarcodeFormat.itf14.
+* **darwin:** mobile_scanner now requires iOS 13.0 and macOS 10.15, with both CocoaPods and Swift Package Manager. Apps with a lower deployment target need to raise it.
+
+### Features
+
+* add Windows support ([#1822](https://github.com/juliansteenbakker/mobile_scanner/issues/1822)) ([3aa8127](https://github.com/juliansteenbakker/mobile_scanner/commit/3aa81272242dde8c4c63ec9bb935a97b54539419))
+* **darwin:** use the 4K preset on iOS and macOS when cameraResolution asks for 3840 pixels or more ([#1887](https://github.com/juliansteenbakker/mobile_scanner/issues/1887)) ([5a25042](https://github.com/juliansteenbakker/mobile_scanner/commit/5a25042680ceaaaf23ad464045d487a290b2775c))
+
+
+### Bug Fixes
+
+* **darwin:** raise the minimum platforms to iOS 13.0 and macOS 10.15 ([#1891](https://github.com/juliansteenbakker/mobile_scanner/issues/1891)) ([3234bae](https://github.com/juliansteenbakker/mobile_scanner/commit/3234bae58b490fb352bfb0b4b08e8d1fbb0ce71c))
+
+
+### Code Refactoring
+
+* remove the deprecated APIs ([#1900](https://github.com/juliansteenbakker/mobile_scanner/issues/1900)) ([a25c054](https://github.com/juliansteenbakker/mobile_scanner/commit/a25c0542a8210928809bb1aaa23d1dc5f2e87a50))
+
+
+### Continuous Integration
+
+* release prereleases from develop as betas ([e664e20](https://github.com/juliansteenbakker/mobile_scanner/commit/e664e20ae6ba4942c75f4eb911ed8cce064949c0))
+
 ## [7.5.2](https://github.com/juliansteenbakker/mobile_scanner/compare/v7.5.1...v7.5.2) (2026-12-11)
 
 
