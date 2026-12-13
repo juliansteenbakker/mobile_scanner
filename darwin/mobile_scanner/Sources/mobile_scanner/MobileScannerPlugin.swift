@@ -604,6 +604,17 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
             session.startRunning()
 
             DispatchQueue.main.async {
+                // `startRunning()` does not report errors. If the system interrupted the session
+                // while it was starting, the session is not running and no frames will arrive.
+                // Skip this check if the session was released in the meantime, e.g. by `stop()`.
+                if self.captureSession === session && !session.isRunning {
+                    self.failStart(result, FlutterError(
+                        code: MobileScannerErrorCodes.CAMERA_ERROR,
+                        message: MobileScannerErrorCodes.CAMERA_ERROR_CAPTURE_SESSION_NOT_RUNNING_MESSAGE,
+                        details: nil))
+                    return
+                }
+
                 let dimensions: CMVideoDimensions
 
                 if let device = self.device {
