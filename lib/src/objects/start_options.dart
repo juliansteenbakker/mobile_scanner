@@ -21,7 +21,11 @@ class StartOptions {
     required this.autoZoom,
     required this.initialZoom,
     this.autoTorch = false,
+    this.tilesPerSide = 0,
   });
+
+  /// The number of tiles per side for the barcode detector.
+  final int tilesPerSide;
 
   /// The direction for the camera.
   final CameraFacing cameraDirection;
@@ -94,6 +98,7 @@ class StartOptions {
       'invertImage': invertImage,
       'autoZoom': autoZoom,
       'initialZoom': initialZoom,
+      'tilesPerSide': tilesPerSide,
     };
   }
 }
