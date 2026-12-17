@@ -472,6 +472,8 @@ class MobileScanner(
         isPaused = false
 
         lastScanned = null
+        // pause() keeps the scanner of the previous start open.
+        scanner?.close()
         scanner = barcodeScannerFactory(barcodeScannerOptions)
 
         val generation = ++startGeneration
@@ -680,6 +682,8 @@ class MobileScanner(
 
     private fun pauseCamera() {
         stopAutoTorch()
+        // CameraX reuses the camera on the next start, which registers its own observers.
+        removeCameraObservers()
 
         // Pause camera by unbinding all use cases
         cameraProvider?.unbindAll()
@@ -701,13 +705,8 @@ class MobileScanner(
         isStartPending = false
         stopAutoTorch()
 
-        val owner = activity as LifecycleOwner
         // Release the camera observers first.
-        camera?.cameraInfo?.let {
-            it.torchState.removeObservers(owner)
-            it.zoomState.removeObservers(owner)
-            it.cameraState.removeObservers(owner)
-        }
+        removeCameraObservers()
 
         // Unbind the camera use cases, the preview is a use case.
         // The camera will be closed when the last use case is unbound.
@@ -730,6 +729,15 @@ class MobileScanner(
         analysisExecutor.shutdown()
         // Create a new executor for potential restart
         analysisExecutor = Executors.newSingleThreadExecutor()
+    }
+
+    private fun removeCameraObservers() {
+        val owner = activity as LifecycleOwner
+        camera?.cameraInfo?.let {
+            it.torchState.removeObservers(owner)
+            it.zoomState.removeObservers(owner)
+            it.cameraState.removeObservers(owner)
+        }
     }
 
     private fun startAutoTorch(camera: Camera) {

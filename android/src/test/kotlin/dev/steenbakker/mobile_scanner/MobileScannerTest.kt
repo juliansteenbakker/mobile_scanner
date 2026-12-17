@@ -7,13 +7,17 @@ import android.media.Image
 import android.util.Size
 import android.view.Surface
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
 import androidx.camera.core.ExperimentalLensFacing
 import androidx.camera.core.ImageInfo
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceRequest
+import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.lifecycle.LiveData
 import androidx.lifecycle.LifecycleOwner
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.android.gms.tasks.OnCanceledListener
@@ -29,6 +33,7 @@ import io.flutter.view.TextureRegistry
 import java.util.concurrent.Executor
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -466,5 +471,65 @@ internal class MobileScannerTest {
         // dispose() after stop() doesn't release the camera a second time.
         mobileScanner.dispose()
         Mockito.verify(deviceOrientationListener, Mockito.times(1)).stop()
+    }
+
+    @Test
+    fun startAfterPause_closesTheScannerOfThePreviousStart() {
+        val previousScanner = Mockito.mock(BarcodeScanner::class.java)
+        val newScanner = Mockito.mock(BarcodeScanner::class.java)
+        @Suppress("UNCHECKED_CAST")
+        val cameraProviderFuture =
+            Mockito.mock(ListenableFuture::class.java) as ListenableFuture<ProcessCameraProvider>
+        val mobileScanner = createMobileScanner(
+            barcodeScanner = newScanner,
+            cameraProviderFactory = { cameraProviderFuture },
+        )
+        mobileScanner.startedWith(previousScanner)
+        val errors = mutableListOf<Exception>()
+
+        mobileScanner.pause()
+        mobileScanner.startWithDefaults(onStarted = {}, onError = { errors.add(it) })
+
+        Mockito.verify(previousScanner).close()
+        Mockito.verify(newScanner, Mockito.never()).close()
+        assertSame(newScanner, mobileScanner.scanner)
+        assertTrue(errors.isEmpty())
+    }
+
+    @Test
+    fun pause_removesTheCameraObservers() {
+        val mobileScanner = createMobileScanner()
+        val cameraInfo = mobileScanner.startedWith(Mockito.mock(BarcodeScanner::class.java))
+
+        mobileScanner.pause()
+
+        // The next start registers new observers on the same camera.
+        Mockito.verify(cameraInfo.torchState).removeObservers(Mockito.any())
+        Mockito.verify(cameraInfo.zoomState).removeObservers(Mockito.any())
+        Mockito.verify(cameraInfo.cameraState).removeObservers(Mockito.any())
+    }
+
+    /**
+     * Puts the scanner in the state of a finished start, and returns the camera info
+     * the start registered its observers on.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun MobileScanner.startedWith(barcodeScanner: BarcodeScanner): CameraInfo {
+        val cameraInfo = Mockito.mock(CameraInfo::class.java)
+        Mockito.`when`(cameraInfo.torchState)
+            .thenReturn(Mockito.mock(LiveData::class.java) as LiveData<Int>)
+        Mockito.`when`(cameraInfo.zoomState)
+            .thenReturn(Mockito.mock(LiveData::class.java) as LiveData<ZoomState>)
+        Mockito.`when`(cameraInfo.cameraState)
+            .thenReturn(Mockito.mock(LiveData::class.java) as LiveData<CameraState>)
+        val camera = Mockito.mock(Camera::class.java)
+        Mockito.`when`(camera.cameraInfo).thenReturn(cameraInfo)
+
+        this.camera = camera
+        preview = Mockito.mock(Preview::class.java)
+        surfaceProducer = Mockito.mock(TextureRegistry.SurfaceProducer::class.java)
+        scanner = barcodeScanner
+
+        return cameraInfo
     }
 }
