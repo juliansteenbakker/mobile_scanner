@@ -13,7 +13,7 @@ extension BarcodeDetectorFormatStringToBarcodeFormat on String {
     'data_matrix' => BarcodeFormat.dataMatrix,
     'ean_8' => BarcodeFormat.ean8,
     'ean_13' => BarcodeFormat.ean13,
-    'itf' => BarcodeFormat.itf,
+    'itf' => BarcodeFormat.itf14,
     'pdf417' => BarcodeFormat.pdf417,
     'qr_code' => BarcodeFormat.qrCode,
     'upc_a' => BarcodeFormat.upcA,
@@ -36,7 +36,6 @@ extension BarcodeFormatToBarcodeDetectorString on BarcodeFormat {
     BarcodeFormat.dataMatrix => 'data_matrix',
     BarcodeFormat.ean8 => 'ean_8',
     BarcodeFormat.ean13 => 'ean_13',
-    BarcodeFormat.itf ||
     BarcodeFormat.itf14 ||
     BarcodeFormat.itf2of5 ||
     BarcodeFormat.itf2of5WithChecksum => 'itf',

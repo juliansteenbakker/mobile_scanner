@@ -85,9 +85,6 @@ Barcode mirrorBarcodeX(Barcode barcode, double videoWidth) {
     corners: reordered,
     format: barcode.format,
     displayValue: barcode.displayValue,
-    // Populate deprecated rawBytes for backward compatibility.
-    // ignore: deprecated_member_use_from_same_package
-    rawBytes: barcode.rawBytes,
     rawDecodedBytes: barcode.rawDecodedBytes,
     rawValue: barcode.rawValue,
     size: barcode.size,

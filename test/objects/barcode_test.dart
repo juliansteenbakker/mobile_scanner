@@ -31,7 +31,6 @@ void main() {
         expect(barcode.format, BarcodeFormat.unknown);
         expect(barcode.geoPoint, isNull);
         expect(barcode.phone, isNull);
-        expect(barcode.rawBytes, isNull);
         expect(barcode.rawDecodedBytes, isNull);
         expect(barcode.rawValue, isNull);
         expect(barcode.size, Size.zero);
@@ -69,7 +68,7 @@ void main() {
           format: BarcodeFormat.qrCode,
           geoPoint: geoPoint,
           phone: phone,
-          rawBytes: rawBytes,
+          rawDecodedBytes: DecodedBarcodeBytes(bytes: rawBytes),
           rawValue: 'Test Raw Value',
           size: const Size(200, 200),
           sms: sms,
@@ -87,7 +86,10 @@ void main() {
         expect(barcode.format, BarcodeFormat.qrCode);
         expect(barcode.geoPoint?.latitude, 37.7749);
         expect(barcode.phone?.number, '+1234567890');
-        expect(barcode.rawBytes, rawBytes);
+        expect(
+          (barcode.rawDecodedBytes! as DecodedBarcodeBytes).bytes,
+          rawBytes,
+        );
         expect(barcode.rawValue, 'Test Raw Value');
         expect(barcode.size, const Size(200, 200));
         expect(barcode.sms?.message, 'Hello');
@@ -110,7 +112,6 @@ void main() {
         expect(barcode.format, BarcodeFormat.unknown);
         expect(barcode.geoPoint, isNull);
         expect(barcode.phone, isNull);
-        expect(barcode.rawBytes, isNull);
         expect(barcode.rawDecodedBytes, isNull);
         expect(barcode.rawValue, isNull);
         expect(barcode.size, Size.zero);
@@ -136,7 +137,6 @@ void main() {
           'rawBytes': rawBytes,
         });
 
-        expect(barcode.rawBytes, rawBytes);
         expect(barcode.rawDecodedBytes, isA<DecodedBarcodeBytes>());
         final decoded = barcode.rawDecodedBytes! as DecodedBarcodeBytes;
         expect(decoded.bytes, rawBytes);
@@ -155,7 +155,6 @@ void main() {
             'rawPayloadData': rawPayloadData,
           });
 
-          expect(barcode.rawBytes, rawBytes);
           expect(barcode.rawDecodedBytes, isA<DecodedVisionBarcodeBytes>());
           final decoded = barcode.rawDecodedBytes! as DecodedVisionBarcodeBytes;
           expect(decoded.bytes, rawBytes);
@@ -437,13 +436,6 @@ void main() {
 
       test('handles all barcode formats', () {
         for (final format in BarcodeFormat.values) {
-          // BarcodeFormat.itf is a deprecated alias for itf14,
-          // sharing the same rawValue (128). Skip it to avoid
-          // the ambiguous reverse lookup.
-          if (format == BarcodeFormat.itf) {
-            continue;
-          }
-
           final barcode = Barcode.fromNative(<Object?, Object?>{
             'format': format.rawValue,
           });

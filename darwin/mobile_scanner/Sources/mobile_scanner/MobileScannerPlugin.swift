@@ -71,6 +71,12 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
 
     // Guarded by frameNotificationLock because capture and teardown use different queues.
     private var lastObservedFrameSize: CGSize?
+
+    /// Whether to switch back to continuous autofocus once the single focus operation
+    /// started by ``setFocus(_:_:)`` has finished.
+    ///
+    /// Only read and written on the main thread.
+    private var restoreContinuousAutoFocus = false
 #endif
 
     /// Observer for the notification that the app is about to terminate.
@@ -473,6 +479,7 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
         let lensType:Int = argReader.int(key: "lensType") ?? -1
         let speed:Int = argReader.int(key: "speed") ?? 0
         let timeoutMs:Int = argReader.int(key: "timeout") ?? 0
+        let cameraResolution: [Int]? = argReader.intArray(key: "cameraResolution")
         let initialZoom: CGFloat? = {
             if let zoomValue = argReader.float(key: "initialZoom") {
                 return CGFloat(zoomValue)
@@ -506,6 +513,7 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
         device.addObserver(self, forKeyPath: #keyPath(AVCaptureDevice.torchMode), options: .new, context: nil)
 #if os(iOS)
         device.addObserver(self, forKeyPath: #keyPath(AVCaptureDevice.videoZoomFactor), options: [.new, .initial], context: nil)
+        device.addObserver(self, forKeyPath: #keyPath(AVCaptureDevice.isAdjustingFocus), options: .new, context: nil)
 #endif
         captureSession!.beginConfiguration()
         
@@ -547,7 +555,13 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
                 message: error.localizedDescription, details: nil))
             return
         }
-        captureSession!.sessionPreset = AVCaptureSession.Preset.high
+        var sessionPreset = AVCaptureSession.Preset.high
+        if (cameraResolution?.max() ?? 0) >= 3840,
+           #available(macOS 10.15, *),
+           captureSession!.canSetSessionPreset(.hd4K3840x2160) {
+            sessionPreset = .hd4K3840x2160
+        }
+        captureSession!.sessionPreset = sessionPreset
 
         let videoOutput = AVCaptureVideoDataOutput()
 
@@ -575,6 +589,10 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
         captureSession!.commitConfiguration()
 
 #if os(iOS)
+        // Always reset the focus, since the device can keep the focus point
+        // and a locked focus from a tap-to-focus in an earlier start.
+        setContinuousAutoFocus(pointOfInterest: CGPoint(x: 0.5, y: 0.5))
+
         // Set up observer to update video orientation when interface orientation changes
         setupInterfaceOrientationObserver()
 #endif
@@ -800,12 +818,15 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
             }
 
     #if os(iOS)
-                if device.isFocusPointOfInterestSupported {
+                if device.isFocusPointOfInterestSupported && device.isFocusModeSupported(.autoFocus) {
                     do {
                         try device.lockForConfiguration()
                         device.focusPointOfInterest = focusPoint
                         device.focusMode = .autoFocus
                         device.unlockForConfiguration()
+                        // `.autoFocus` focuses once and then locks the focus.
+                        // Go back to continuous autofocus when it is done, see `observeValue`.
+                        restoreContinuousAutoFocus = true
                     } catch {
                         throw MobileScannerError.zoomError(error)
                     }
@@ -819,6 +840,28 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
                                 details: nil))
         }
     }
+
+#if os(iOS)
+    /// Switch the camera to continuous autofocus, if it supports it.
+    ///
+    /// If `pointOfInterest` is nil, the current focus point of interest is kept.
+    private func setContinuousAutoFocus(pointOfInterest: CGPoint? = nil) {
+        guard let device = self.device, device.isFocusModeSupported(.continuousAutoFocus) else {
+            return
+        }
+
+        do {
+            try device.lockForConfiguration()
+            if let pointOfInterest, device.isFocusPointOfInterestSupported {
+                device.focusPointOfInterest = pointOfInterest
+            }
+            device.focusMode = .continuousAutoFocus
+            device.unlockForConfiguration()
+        } catch {
+            // Keep the current focus mode.
+        }
+    }
+#endif
 
 #if os(iOS)
     /// Set up observer for interface orientation changes
@@ -1064,6 +1107,8 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
             device.removeObserver(self, forKeyPath: #keyPath(AVCaptureDevice.torchMode))
 #if os(iOS)
             device.removeObserver(self, forKeyPath: #keyPath(AVCaptureDevice.videoZoomFactor))
+            device.removeObserver(self, forKeyPath: #keyPath(AVCaptureDevice.isAdjustingFocus))
+            restoreContinuousAutoFocus = false
 #endif
             self.device = nil
         }
@@ -1226,6 +1271,18 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
                 let event: [String: Any?] = ["name": "zoomScaleState", "data":scale]
                 sink?(event)
             }
+        case #keyPath(AVCaptureDevice.isAdjustingFocus):
+            // KVO can notify on any thread, while the focus state is handled on the main thread.
+            if let isAdjustingFocus = change?[.newKey] as? Bool, !isAdjustingFocus {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.restoreContinuousAutoFocus else {
+                        return
+                    }
+
+                    self.restoreContinuousAutoFocus = false
+                    self.setContinuousAutoFocus()
+                }
+            }
 #endif
         default:
             break
@@ -1258,6 +1315,10 @@ class MapArgumentReader {
 
     func stringArray(key: String) -> [String]? {
         return args?[key] as? [String]
+    }
+
+    func intArray(key: String) -> [Int]? {
+        return (args?[key] as? [NSNumber])?.map { $0.intValue }
     }
 
     func toSymbology() -> [VNBarcodeSymbology] {

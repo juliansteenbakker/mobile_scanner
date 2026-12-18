@@ -16,7 +16,7 @@ void main() {
       expect('DataMatrix'.toBarcodeFormat, BarcodeFormat.dataMatrix);
       expect('EAN8'.toBarcodeFormat, BarcodeFormat.ean8);
       expect('EAN13'.toBarcodeFormat, BarcodeFormat.ean13);
-      expect('ITF'.toBarcodeFormat, BarcodeFormat.itf);
+      expect('ITF'.toBarcodeFormat, BarcodeFormat.itf14);
       expect('ITF14'.toBarcodeFormat, BarcodeFormat.itf14);
       expect('MaxiCode'.toBarcodeFormat, BarcodeFormat.maxiCode);
       expect('PDF417'.toBarcodeFormat, BarcodeFormat.pdf417);
@@ -66,7 +66,6 @@ void main() {
 
   group('BarcodeFormat to zxing-wasm format string', () {
     test('maps the ITF variants', () {
-      expect(BarcodeFormat.itf.toZXingWasmString, 'ITF');
       expect(BarcodeFormat.itf14.toZXingWasmString, 'ITF14');
       expect(BarcodeFormat.itf2of5.toZXingWasmString, 'ITF');
       expect(BarcodeFormat.itf2of5WithChecksum.toZXingWasmString, 'ITF');

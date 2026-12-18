@@ -41,7 +41,7 @@ extension type Result(JSObject _) implements JSObject {
       5 => BarcodeFormat.dataMatrix,
       6 => BarcodeFormat.ean8,
       7 => BarcodeFormat.ean13,
-      8 => BarcodeFormat.itf,
+      8 => BarcodeFormat.itf14,
       9 => BarcodeFormat.maxiCode,
       10 => BarcodeFormat.pdf417,
       11 => BarcodeFormat.qrCode,
@@ -150,9 +150,6 @@ extension type Result(JSObject _) implements JSObject {
       corners: corners,
       format: barcodeFormat,
       displayValue: text,
-      // Populate deprecated rawBytes for backward compatibility.
-      // ignore: deprecated_member_use_from_same_package
-      rawBytes: rawBytesData,
       rawDecodedBytes:
           rawBytesData != null
               ? DecodedBarcodeBytes(bytes: rawBytesData)
