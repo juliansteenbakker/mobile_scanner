@@ -1279,7 +1279,7 @@ class MapArgumentReader {
         }
         var barcodeFormats:[VNBarcodeSymbology] = []
         syms.forEach { id in
-            if let bc: VNBarcodeSymbology = VNBarcodeSymbology.fromInt(id) {
+            if let bc: VNBarcodeSymbology = VNBarcodeSymbology.fromInt(id), !barcodeFormats.contains(bc) {
                 barcodeFormats.append(bc)
             }
         }
@@ -1485,6 +1485,10 @@ extension VNBarcodeSymbology {
             return VNBarcodeSymbology.itf14
         case 256:
             return VNBarcodeSymbology.qr
+        case 512:
+            // Vision has no UPC-A symbology and reads UPC-A codes as EAN-13.
+
+            return VNBarcodeSymbology.ean13
         case 1024:
             return VNBarcodeSymbology.upce
         case 2048:
