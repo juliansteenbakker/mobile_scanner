@@ -123,7 +123,7 @@ class MobileScanner extends StatefulWidget {
   /// If the [scanWindow] would be updated,
   /// due to new layout constraints for the scanner,
   /// and the width or height of the new scan window have not changed by this
-  /// threshold, then the scan window is not updated.
+  /// threshold, in logical pixels, then the scan window is not updated.
   ///
   /// It is recommended to set this threshold
   /// if scan window updates cause performance issues.
@@ -251,16 +251,18 @@ class _MobileScannerState extends State<MobileScanner>
       return;
     }
 
+    final textureSize = switch (scannerState.deviceOrientation) {
+      DeviceOrientation.landscapeLeft ||
+      DeviceOrientation.landscapeRight => scannerState.size.flipped,
+      DeviceOrientation.portraitUp ||
+      DeviceOrientation.portraitDown => scannerState.size,
+    };
+
     final newScanWindow =
         ScanWindowUtils.calculateScanWindowRelativeToTextureInPercentage(
           widget.fit,
           widgetScanWindow,
-          textureSize: switch (scannerState.deviceOrientation) {
-            DeviceOrientation.landscapeLeft ||
-            DeviceOrientation.landscapeRight => scannerState.size.flipped,
-            DeviceOrientation.portraitUp ||
-            DeviceOrientation.portraitDown => scannerState.size,
-          },
+          textureSize: textureSize,
           widgetSize: constraints.biggest,
         );
 
@@ -295,8 +297,21 @@ class _MobileScannerState extends State<MobileScanner>
       return;
     }
 
-    final dx = (newScanWindow.width - currentScanWindow.width).abs();
-    final dy = (newScanWindow.height - currentScanWindow.height).abs();
+    // The scan windows are relative to the texture, while the threshold is in
+    // logical pixels. Scale the differences to the size of the fitted texture.
+    final ratio = ScanWindowUtils.calculateBoxFitRatio(
+      boxFit: widget.fit,
+      cameraPreviewSize: textureSize,
+      size: constraints.biggest,
+    );
+    final dx =
+        (newScanWindow.width - currentScanWindow.width).abs() *
+        textureSize.width *
+        ratio.widthRatio;
+    final dy =
+        (newScanWindow.height - currentScanWindow.height).abs() *
+        textureSize.height *
+        ratio.heightRatio;
 
     // The new scan window has changed enough, allow updating the scan window.
     if (dx >= widget.scanWindowUpdateThreshold ||
