@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:ui_web' as ui_web;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_web_plugins/flutter_web_plugins.dart';
 import 'package:mobile_scanner/src/enums/barcode_format.dart';
 import 'package:mobile_scanner/src/enums/camera_facing.dart';
 import 'package:mobile_scanner/src/enums/camera_lens_type.dart';
+import 'package:mobile_scanner/src/enums/detection_speed.dart';
 import 'package:mobile_scanner/src/enums/mobile_scanner_error_code.dart';
 import 'package:mobile_scanner/src/enums/torch_state.dart';
 import 'package:mobile_scanner/src/enums/web_barcode_reader.dart';
@@ -55,6 +57,11 @@ class MobileScannerWeb extends MobileScannerPlatform {
 
   /// The subscription for the barcode stream.
   StreamSubscription<Object?>? _barcodesSubscription;
+
+  /// The sorted values of the barcodes that were delivered last.
+  ///
+  /// Only used for [DetectionSpeed.noDuplicates].
+  List<String>? _lastScannedValues;
 
   /// The container div element for the camera view.
   late HTMLDivElement _divElement;
@@ -436,10 +443,30 @@ class MobileScannerWeb extends MobileScannerPlatform {
     throw UnimplementedError('setFocusPoint() has not been implemented.');
   }
 
+  /// Whether [capture] has the same barcode values as the last one that was
+  /// checked. Barcodes without a value are ignored.
+  bool _isDuplicate(BarcodeCapture capture) {
+    final values = [
+      for (final barcode in capture.barcodes)
+        if (barcode.rawValue case final String value) value,
+    ]..sort();
+
+    if (listEquals(values, _lastScannedValues)) {
+      return true;
+    }
+
+    if (values.isNotEmpty) {
+      _lastScannedValues = values;
+    }
+
+    return false;
+  }
+
   @override
   Future<MobileScannerViewAttributes> start(StartOptions startOptions) async {
     if (_barcodeReader != null) {
       if (_barcodeReader!.paused ?? false) {
+        _lastScannedValues = null;
         await _barcodeReader?.resume();
         // Paused in pause(), so no barcodes would be delivered otherwise.
         _barcodesSubscription?.resume();
@@ -469,6 +496,8 @@ class MobileScannerWeb extends MobileScannerPlatform {
     if (_barcodesSubscription != null && _barcodesSubscription!.isPaused) {
       await stop();
     }
+
+    _lastScannedValues = null;
 
     // Captured after the reset above, which is part of this start.
     final generation = _teardownGeneration;
@@ -564,6 +593,11 @@ class MobileScannerWeb extends MobileScannerPlatform {
         _barcodesSubscription = _barcodeReader?.detectBarcodes().listen(
           (barcode) {
             if (_barcodesController.isClosed) {
+              return;
+            }
+
+            if (startOptions.detectionSpeed == DetectionSpeed.noDuplicates &&
+                _isDuplicate(barcode)) {
               return;
             }
 

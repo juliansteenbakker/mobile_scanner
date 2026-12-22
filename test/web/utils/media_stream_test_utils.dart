@@ -163,8 +163,9 @@ class FailingBarcodeDetectorStub {
   void restore() => _restoreBarcodeDetector(_original);
 }
 
-/// Replaces the global `BarcodeDetector` with one that finds the same QR code
-/// in every frame, so that barcode delivery can be observed without a camera.
+/// Replaces the global `BarcodeDetector` with one that finds QR codes with the
+/// values in [rawValues] in every frame, so that barcode delivery can be
+/// observed without a camera.
 ///
 /// Call [restore] in `tearDown`.
 class DetectingBarcodeDetectorStub {
@@ -174,26 +175,39 @@ class DetectingBarcodeDetectorStub {
     // is not.
     final functionConstructor = globalContext['Function']! as JSFunction;
     final createClass = functionConstructor.callAsConstructor<JSFunction>(
+      'nextFrame'.toJS,
       '''
       return class {
         static async getSupportedFormats() { return ['qr_code']; }
         async detect() {
-          return [{
-            rawValue: '$rawValue',
+          return nextFrame().map((rawValue) => ({
+            rawValue,
             format: 'qr_code',
             cornerPoints: [
               {x: 0, y: 0}, {x: 8, y: 0}, {x: 8, y: 8}, {x: 0, y: 8},
             ],
-          }];
+          }));
         }
       };
       '''.toJS,
     );
-    _global.barcodeDetector = createClass.callAsFunction() as JSFunction?;
+    _global.barcodeDetector =
+        createClass.callAsFunction(null, _nextFrame.toJS) as JSFunction?;
   }
 
-  /// The value of the QR code found in every frame.
+  /// The value of the QR code that is found by default.
   static const rawValue = 'detected';
+
+  /// The values of the QR codes found in every frame.
+  List<String> rawValues = [rawValue];
+
+  /// How many frames were scanned for barcodes.
+  int frameCount = 0;
+
+  JSArray<JSString> _nextFrame() {
+    frameCount++;
+    return [for (final value in rawValues) value.toJS].toJS;
+  }
 
   final JSFunction? _original;
 
