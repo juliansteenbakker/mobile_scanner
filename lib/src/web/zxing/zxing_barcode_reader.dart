@@ -69,19 +69,29 @@ final class ZXingBarcodeReader extends BarcodeReader {
   @override
   String get scriptUrl => 'https://unpkg.com/@zxing/library@$zxingJsVersion';
 
-  JSMap? _createReaderHints(List<BarcodeFormat> formats) {
-    if (formats.isEmpty || formats.contains(BarcodeFormat.all)) {
-      return null;
-    }
-
+  /// Creates the ZXing reader hints map for the requested barcode [formats].
+  ///
+  /// Always sets `DecodeHintType.CHARACTER_SET` (key `4`) to `'UTF-8'` so
+  /// byte-mode QR codes without an explicit ECI header decode as UTF-8
+  /// instead of falling back to encoding heuristics that can mis-decode short
+  /// non-ASCII payloads. Explicit ECI headers still take precedence inside
+  /// ZXing.
+  @visibleForTesting
+  JSMap createReaderHints(List<BarcodeFormat> formats) {
     final hints =
         JSMap()
-          // Set the formats hint.
-          // See https://github.com/zxing-js/library/blob/master/src/core/DecodeHintType.ts#L45
-          ..set(
-            2.toJS,
-            [for (final BarcodeFormat format in formats) format.toJS].toJS,
-          );
+          // Set the character set hint to UTF-8.
+          // See https://github.com/zxing-js/library/blob/master/src/core/DecodeHintType.ts
+          ..set(4.toJS, 'UTF-8'.toJS);
+
+    if (formats.isNotEmpty && !formats.contains(BarcodeFormat.all)) {
+      // Set the formats hint.
+      // See https://github.com/zxing-js/library/blob/master/src/core/DecodeHintType.ts#L45
+      hints.set(
+        2.toJS,
+        [for (final BarcodeFormat format in formats) format.toJS].toJS,
+      );
+    }
 
     return hints;
   }
@@ -194,7 +204,7 @@ final class ZXingBarcodeReader extends BarcodeReader {
     ];
 
     _reader = ZXingBrowserMultiFormatReader(
-      _createReaderHints(formats),
+      createReaderHints(formats),
       detectionTimeoutMs,
     );
 
